@@ -330,7 +330,7 @@ async function start(isVR, withTutorial) {
       const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
       landmarker = await vision.HandLandmarker.createFromOptions(files, {
         baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU'},
-        runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .35, minHandPresenceConfidence: .4, minTrackingConfidence: .4});
+        runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .5, minTrackingConfidence: .5});
     } catch (e) { landmarker = null; say('Mani non disponibili: usa il dito o il mouse'); }
   }
   phase = landmarker ? 'calib' : 'paint'; calib = {since: 0};
@@ -671,7 +671,7 @@ function cardBox(i) {
   let m = size(w); const maxH = eh * .96 - (L.y + L.h + eh * .04), w0 = w;
   if (m.h > maxH) { w = Math.max(w0 * maxH / m.h, w0 * .8); m = size(w); }
   const vh = Math.min(m.h, maxH), c = cards[i];
-  if (c.x === null) { c.x = c.side === 'L' ? ew * .02 : ew - w - ew * .02; c.y = L.y + L.h + eh * .04; }
+  if (c.x === null) { c.x = c.side === 'L' ? ew * .05 : ew - w - ew * .05; c.y = L.y + L.h + eh * .04; }
   c.x = Math.max(0, Math.min(ew - w, c.x)); c.y = Math.max(0, Math.min(eh - vh, c.y));
   c.scroll = Math.max(0, Math.min(m.h - vh, c.scroll || 0));
   return {x: c.x, y: c.y + Math.sin(T / 1400 + i * 2.1) * eh * .005, w, ...m, full: m.h, h: vh, scroll: c.scroll};
@@ -784,12 +784,13 @@ function wrap(t, x, y, w, lh) {
   g.fillText(line, x, yy);
 }
 function drawTabs() {
-  const ew = eye.width, eh = eye.height, tw = eh * .042, th = eh * .36;
+  const ew = eye.width, eh = eye.height, tw = eh * .05, th = eh * .36, inset = ew * .04;
   if (cards[0].open && cards[1].open) return;
   ['L', 'R'].forEach(side => {
-    const x = side === 'L' ? 0 : ew - tw, prog = dwellProg('open' + side, 350);
-    rr(g, x - (side === 'L' ? 12 : 0), eh / 2 - th / 2, tw + 12, th, tw * .5);
-    g.fillStyle = prog ? `rgba(198,255,0,${.4 + prog * .5})` : 'rgba(11,11,15,.72)'; g.fill();
+    const x = side === 'L' ? inset : ew - inset - tw, prog = dwellProg('open' + side, 350);
+    rr(g, x, eh / 2 - th / 2, tw, th, tw / 2);
+    g.fillStyle = prog ? `rgba(198,255,0,${.4 + prog * .5})` : 'rgba(11,11,15,.8)'; g.fill();
+    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.45)'; g.stroke();
     g.save(); g.translate(x + tw / 2, eh / 2); g.rotate(side === 'L' ? -Math.PI / 2 : Math.PI / 2);
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(eh * .026, FB);
     g.fillText('Menu', 0, 0); g.restore();
@@ -828,7 +829,7 @@ function trackHand(now) {
     const curled = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, m]) => dw(t) < dw(m)).length;
     const kn = [5, 9, 13, 17].reduce((o, i) => ({x: o.x + pts[i].x / 4, y: o.y + pts[i].y / 4}), {x: 0, y: 0});
     const hd = res.handednesses?.[n]?.[0], pk = Math.hypot(th.x - pts[20].x, th.y - pts[20].y) / ref;
-    return {pts, curled, ref, pk, kn, raw: curled >= 3 || pk < .45 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
+    return {pts, curled, ref, pk, kn, raw: curled >= 3 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
       ratio: Math.hypot(th.x - ix.x, th.y - ix.y) / ref, label: hd?.categoryName || null, score: hd?.score || 0};
   });
   if (!G.two) dets.splice(1);
@@ -855,7 +856,8 @@ function trackHand(now) {
     h.fist = G.fist && (h.fist ? det.curled >= 3 : det.curled >= 4);
     const [pIn, pOut] = PINCH[G.pinch];
     h.pinching = !h.fist && (h.pinching ? det.ratio < pOut : det.ratio < pIn);
-    h.scrollG = !h.fist && !h.pinching && (h.scrollG ? det.pk < .55 : det.pk < .4); h.kn = det.kn;
+    const pkOn = !h.fist && !h.pinching && det.ratio > .6 && (h.scrollG ? det.pk < .45 : det.pk < .3);
+    h.scrN = pkOn ? (h.scrN || 0) + 1 : 0; h.scrollG = h.scrN >= 3; h.kn = det.kn;
     h.ref = h.ref ? h.ref + (det.ref - h.ref) * .3 : det.ref; if (!h.base) h.base = h.ref;
     if (!h.cursor || Math.hypot(h.cursor.x - det.raw.x, h.cursor.y - det.raw.y) > eh * .3) { h.cursor = det.raw; h.vel = {x: 0, y: 0}; h.lastW = null; }
     else { const k = Math.min(.8, .25 + Math.hypot(det.raw.x - h.cursor.x, det.raw.y - h.cursor.y) / (eh * .08));
@@ -920,8 +922,8 @@ cv.addEventListener('pointerdown', e => {
   const tI = i === undefined && hit(tutItems(), p); if (tI) { tI.act(); return; }
   if (i !== undefined) { const it = hit(cardItems(i), p);
     if (it && it.kind === 'drag') mouseDrag = {i, ox: p.x - cards[i].x, oy: p.y - cards[i].y}; else if (it) it.act(); return; }
-  if (p.x < eye.height * .07 && !cards[0].open) { openCard(0, 'L'); return; }
-  if (p.x > ew - eye.height * .07 && !cards[1].open) { openCard(1, 'R'); return; }
+  if (p.x < ew * .04 + eye.height * .06 && !cards[0].open) { openCard(0, 'L'); return; }
+  if (p.x > ew - ew * .04 - eye.height * .06 && !cards[1].open) { openCard(1, 'R'); return; }
   touch = p; touch.first = true;
 });
 cv.addEventListener('pointermove', e => {
@@ -945,7 +947,7 @@ function loop(now) {
   T = now;
   trackHand(now);
   if (phase === 'calib') { drawVideo(g); drawWorld(g); drawCalib(now); present(); return; }
-  const ew = eye.width, eh = eye.height, edge = ew * .08, tItems = topItems(), sprayAt = [], tutI = tutItems();
+  const ew = eye.width, eh = eye.height, edge = ew * .12, tItems = topItems(), sprayAt = [], tutI = tutItems();
 
   hands.forEach((h, k) => {
     const c = h.cursor;
