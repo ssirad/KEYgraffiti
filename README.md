@@ -1,43 +1,43 @@
 # KEYgraffiti
 
-Dipingi graffiti sul muro vero con le mani, in realtà aumentata.
+Paint graffiti on real walls with your hands, in augmented reality.
 
-## Cosa c'è nel progetto
+## What's in the project
 
-| File | A cosa serve |
+| File | What it does |
 |---|---|
-| `index.html` | l'app |
-| `manifest.webmanifest` | nome, icona e colori dell'app |
-| `sw.js` | fa aprire l'app più velocemente e anche con poca rete |
-| `icons/` | icone dell'app |
-| `fonts/` | i font street (Sedgwick Ave Display e Permanent Marker, licenze libere) |
-| `codemagic.yaml` | le istruzioni per Codemagic, che trasforma l'app in un APK Android |
+| `index.html` | the app |
+| `manifest.webmanifest` | the app's name, icon and colors |
+| `sw.js` | makes the app open faster, even on a weak connection |
+| `icons/` | app icons |
+| `fonts/` | street fonts (Sedgwick Ave Display and Permanent Marker, free licenses) |
+| `codemagic.yaml` | instructions for Codemagic, which turns the app into an Android APK |
 
-## Creare l'app Android con Codemagic
+## Building the Android app with Codemagic
 
-Il progetto Android non sta nel repository: Codemagic lo crea da zero a ogni build con Capacitor,
-partendo dai file qui sopra.
+The Android project is not in the repository: Codemagic creates it from scratch on every build with
+Capacitor, starting from the files above.
 
-1. Vai su [codemagic.io](https://codemagic.io) ed entra con il tuo account GitHub.
-2. Premi **Add application**, scegli il repository **KEYgraffiti** e come tipo di progetto **Other**.
-3. Codemagic trova da solo il file `codemagic.yaml` e il workflow **KEYgraffiti Android (APK di prova)**.
-4. Premi **Start new build**. Dopo qualche minuto, nella pagina della build, scarichi il file `.apk`.
+1. Go to [codemagic.io](https://codemagic.io) and sign in with your GitHub account.
+2. Click **Add application**, pick the **KEYgraffiti** repository and choose **Other** as the project type.
+3. Codemagic finds `codemagic.yaml` on its own, with the **KEYgraffiti Android (test APK)** workflow.
+4. Click **Start new build**. After a few minutes, download the `.apk` file from the build page.
 
-Ogni volta che carichi modifiche sul ramo `main` di GitHub, Codemagic rifà l'APK da solo.
+Every time you push changes to the `main` branch on GitHub, Codemagic builds a new APK automatically.
 
-## Installare l'APK sul telefono
+## Installing the APK on your phone
 
-1. Copia il file `.apk` sul telefono Android (o scaricalo direttamente dal telefono dalla pagina di Codemagic).
-2. Aprilo: il telefono chiede di permettere l'installazione da questa fonte, conferma.
-3. La prima volta che apri KEYgraffiti concedi l'accesso alla fotocamera e ai sensori di movimento.
+1. Copy the `.apk` file to your Android phone (or download it straight from the Codemagic build page on the phone).
+2. Open it: the phone asks you to allow installs from this source, confirm.
+3. The first time you open KEYgraffiti, allow access to the camera and motion sensors.
 
-## Aggiornare l'app
+## Updating the app
 
-Modifica i file, fai commit e push su `main`: Codemagic crea il nuovo APK, che installi sopra quello vecchio.
+Edit the files, commit and push to `main`: Codemagic builds the new APK, which you install over the old one.
 
-## Ancora da fare
+## Still to do
 
-- **Icona:** per ora l'app installata ha l'icona standard di Capacitor, non la bomboletta.
-- **Play Store:** l'APK attuale è di prova. Per pubblicare serve una versione firmata (file `.aab`)
-  e un account sviluppatore Google (25 dollari una volta sola). Per gli account personali nuovi
-  Google chiede anche un periodo di test con altre persone prima della pubblicazione.
+- **Icon:** for now the installed app has Capacitor's default icon, not the spray can.
+- **Play Store:** the current APK is a test build. Publishing needs a signed build (an `.aab` file)
+  and a Google developer account ($25, one time only). New personal accounts must also run a test
+  with other people before Google lets them publish.

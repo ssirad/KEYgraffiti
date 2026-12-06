@@ -1,8 +1,8 @@
-# Codemagic: trasforma KEYgraffiti (web app) in un'app Android e crea l'APK da installare sul telefono.
-# Il progetto Android viene creato da zero a ogni build con Capacitor, quindi nel repository bastano i file dell'app.
+# Codemagic: turns KEYgraffiti (a web app) into an Android app and builds an APK to install on a phone.
+# The Android project is created from scratch on every build with Capacitor, so the repository only needs the app files.
 workflows:
   android-apk:
-    name: KEYgraffiti Android (APK di prova)
+    name: KEYgraffiti Android (test APK)
     max_build_duration: 30
     instance_type: mac_mini_m2
     environment:
@@ -14,23 +14,23 @@ workflows:
       branch_patterns:
         - pattern: main
     scripts:
-      - name: Prepara i file dell'app
+      - name: Prepare the app files
         script: |
           mkdir -p www
           cp -R index.html manifest.webmanifest sw.js icons fonts www/
-      - name: Installa Capacitor
+      - name: Install Capacitor
         script: |
           npm init -y > /dev/null
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-      - name: Crea il progetto Android
+      - name: Create the Android project
         script: |
           npx cap init KEYgraffiti com.keygraffiti.app --web-dir www
           npx cap add android
-          # permesso fotocamera: serve per vedere il muro e tracciare le mani
+          # camera permission: needed to see the wall and track hands
           perl -0pi -e 's|(<uses-permission android:name="android.permission.INTERNET" />)|$1\n    <uses-permission android:name="android.permission.CAMERA" />|' android/app/src/main/AndroidManifest.xml
           grep -q "permission.CAMERA" android/app/src/main/AndroidManifest.xml
           npx cap sync android
-      - name: Compila l'APK
+      - name: Build the APK
         script: |
           cd android
           chmod +x gradlew
