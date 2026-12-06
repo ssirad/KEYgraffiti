@@ -154,7 +154,15 @@ const EN = {
   'Blu': 'Blue', 'Viola': 'Purple', 'Rosa': 'Pink', 'Marrone': 'Brown', 'Argento': 'Silver', 'Bianco': 'White', 'Nero': 'Black',
   'Medio': 'Medium', 'Calligrafia': 'Calligraphy', 'Leggera': 'Light', 'Media': 'Medium', 'Forte': 'Strong',
   'Gomma': 'Eraser', 'Colature': 'Drips', 'Annulla': 'Undo', 'Foto': 'Photo', 'Cancella': 'Clear', 'Ricentra': 'Recenter',
-  'Ricalibra': 'Recalibrate', 'Specchia': 'Mirror', 'Suggerimenti': 'Hints', 'Pugno = gomma': 'Fist = eraser', 'Altro': 'Other', 'Vibrazione': 'Vibration', 'Registra': 'Record', 'Stop': 'Stop',
+  'Ricalibra': 'Recalibrate', 'Specchia': 'Mirror', 'Suggerimenti': 'Hints', 'Pugno = gomma': 'Fist = eraser', 'Indietro': 'Back', 'Avanti': 'Next', 'Pausa': 'Pause', 'Play': 'Play', 'Scollega': 'Disconnect',
+  'canzone': 'song', 'musica': 'music', 'Playlist': 'Playlists', 'Brani salvati': 'Liked songs', 'Recenti': 'Recent', 'brani': 'songs', 'Carico…': 'Loading…',
+  'Niente qui': 'Nothing here', 'Niente in riproduzione': 'Nothing playing', 'Scegli una canzone qui sotto': 'Pick a song below', 'In riproduzione': 'Playing',
+  'In pausa': 'Paused', 'Non collegato': 'Not connected', 'Collegalo per scegliere le canzoni mentre dipingi (serve Premium).': 'Connect it to pick songs while you paint (Premium needed).',
+  'accedi con il tuo account': 'sign in with your account', 'manca il Client ID': 'Client ID missing', 'Manca il Client ID di Spotify': 'Spotify Client ID missing',
+  'Accesso a Spotify annullato': 'Spotify sign-in cancelled', 'Accesso a Spotify non riuscito': 'Spotify sign-in failed', 'Spotify collegato': 'Spotify connected',
+  'Spotify scollegato': 'Spotify disconnected', 'Ricollega Spotify': 'Reconnect Spotify', 'Spotify non risponde': 'Spotify is not responding',
+  'Non riesco ad aprire la playlist': 'Cannot open the playlist', 'Apri Spotify sul telefono un momento, poi riprova': 'Open Spotify on your phone for a moment, then try again',
+  'Per scegliere le canzoni serve Spotify Premium': 'Picking songs needs Spotify Premium', 'Per comandare la musica serve Spotify Premium': 'Controlling music needs Spotify Premium', 'Altro': 'Other', 'Vibrazione': 'Vibration', 'Registra': 'Record', 'Stop': 'Stop',
   'salva il video': 'save the video', 'video': 'video', 'Registrazione avviata': 'Recording started', 'Video salvato': 'Video saved',
   'Registrazione non disponibile': 'Recording not available', 'Salvataggio non riuscito': 'Could not save', 'Salva o condividi': 'Save or share',
   'Tocca "Cerchio colori" e tieni la mano ferma su uno spicchio per scegliere un colore': 'Tap "Color wheel" and hold your hand still on a slice to pick a color',
@@ -740,6 +748,127 @@ function drawTut() {
   for (const it of tutItems()) drawItem(it, dwellProg(it.key, dwMs()));
 }
 
+/* ================================================================
+   SPOTIFY: scegli e comanda la musica (suona dall'app Spotify)
+   ================================================================ */
+const SPOTIFY_CLIENT_ID = '';   // ← incolla qui il Client ID della tua app su developer.spotify.com (non è segreto)
+const SP_SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played';
+const SP_TOKEN = 'https://accounts.spotify.com/api/token';
+const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const capPlugin = n => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[n];
+const spRedirect = () => isNative() ? 'com.keygraffiti.app://spotify' : location.origin + location.pathname;
+let sp = store.get('keygraffiti-spotify', null);   // {access, refresh, exp}
+const mus = {tab: 0, lists: [null, null, null], open: null, tracks: null, loading: false, now: null};
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function spLogin() {
+  if (!SPOTIFY_CLIENT_ID) { say('Manca il Client ID di Spotify'); return; }
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
+  store.set('keygraffiti-sp-pkce', {verifier, state});
+  const url = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({client_id: SPOTIFY_CLIENT_ID, response_type: 'code',
+    redirect_uri: spRedirect(), code_challenge_method: 'S256', code_challenge: challenge, scope: SP_SCOPES, state});
+  const Br = isNative() && capPlugin('Browser');
+  if (Br) await Br.open({url}); else location.href = url;   // nel browser la pagina si ricarica: il disegno in corso si perde
+}
+async function spHandleRedirect(urlStr) {
+  const u = new URL(urlStr), code = u.searchParams.get('code'), state = u.searchParams.get('state');
+  const pk = store.get('keygraffiti-sp-pkce', null);
+  if (!pk || !state || state !== pk.state) return;
+  store.set('keygraffiti-sp-pkce', null);
+  if (!code) { say('Accesso a Spotify annullato'); return; }
+  try {
+    const r = await fetch(SP_TOKEN, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({client_id: SPOTIFY_CLIENT_ID, grant_type: 'authorization_code', code, redirect_uri: spRedirect(), code_verifier: pk.verifier})});
+    if (!r.ok) throw new Error(r.status);
+    spSave(await r.json()); mus.lists = [null, null, null]; say('Spotify collegato'); spNow();
+  } catch (e) { say('Accesso a Spotify non riuscito'); }
+}
+function spSave(j) { sp = {access: j.access_token, refresh: j.refresh_token || (sp && sp.refresh), exp: Date.now() + (j.expires_in - 60) * 1000}; store.set('keygraffiti-spotify', sp); }
+function spLogout() { sp = null; store.set('keygraffiti-spotify', null); mus.lists = [null, null, null]; mus.open = null; mus.tracks = null; mus.now = null; say('Spotify scollegato'); }
+async function spToken() {
+  if (!sp) return null;
+  if (Date.now() < sp.exp) return sp.access;
+  const r = await fetch(SP_TOKEN, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({client_id: SPOTIFY_CLIENT_ID, grant_type: 'refresh_token', refresh_token: sp.refresh})}).catch(() => null);
+  if (!r || !r.ok) { if (r) { spLogout(); say('Ricollega Spotify'); } return null; }
+  spSave(await r.json()); return sp.access;
+}
+async function spApi(path, opt = {}) {
+  const t = await spToken(); if (!t) { const e = new Error('login'); e.status = 401; throw e; }
+  const r = await fetch('https://api.spotify.com/v1' + path, {...opt, headers: {Authorization: 'Bearer ' + t, 'Content-Type': 'application/json'}});
+  if (r.status === 204 || r.status === 202) return null;
+  const j = await r.json().catch(() => null);
+  if (!r.ok) { const e = new Error((j && j.error && (j.error.reason || j.error.message)) || String(r.status)); e.status = r.status; throw e; }
+  return j;
+}
+const spTrackRow = t => t && t.uri ? {label: t.name, sub: (t.artists || []).map(a => a.name).join(', '), uri: t.uri, img: (t.album && t.album.images || []).slice(-1)[0]?.url} : null;
+async function spLoad(tab) {
+  if (mus.loading) return; mus.loading = true;
+  try {
+    if (tab === 0) { const j = await spApi('/me/playlists?limit=50');
+      mus.lists[0] = (j.items || []).filter(Boolean).map(p => ({label: p.name, sub: `${p.tracks ? p.tracks.total : ''} ${tr('brani')}`, id: p.id, uri: p.uri, img: (p.images || []).slice(-1)[0]?.url, pl: true})); }
+    else if (tab === 1) { const j = await spApi('/me/tracks?limit=50'); mus.lists[1] = (j.items || []).map(x => spTrackRow(x.track)).filter(Boolean); }
+    else { const j = await spApi('/me/player/recently-played?limit=50'), seen = new Set();
+      mus.lists[2] = (j.items || []).map(x => spTrackRow(x.track)).filter(r => r && !seen.has(r.uri) && seen.add(r.uri)); }
+  } catch (e) { if (e.status !== 401) say('Spotify non risponde'); mus.lists[tab] = mus.lists[tab] || []; }
+  mus.loading = false;
+}
+async function spOpenPlaylist(p) {
+  mus.open = p; mus.tracks = null; sheetScroll = sheetScrollT = 0;
+  try { const j = await spApi(`/playlists/${p.id}/tracks?limit=100&fields=items(track(name,uri,artists(name),album(images)))`);
+    if (mus.open === p) mus.tracks = (j.items || []).map(x => spTrackRow(x.track)).filter(Boolean); }
+  catch (e) { say('Non riesco ad aprire la playlist'); if (mus.open === p) mus.tracks = []; }
+}
+async function spPlay(body) {
+  const put = q => spApi('/me/player/play' + q, {method: 'PUT', body: body ? JSON.stringify(body) : undefined});
+  try { await put(''); }
+  catch (e) {
+    if (e.status === 404) {   // nessun dispositivo attivo: provo con questo telefono
+      try { const d = await spApi('/me/player/devices'), dev = d && d.devices && (d.devices.find(x => x.type === 'Smartphone') || d.devices[0]);
+        if (!dev) { say('Apri Spotify sul telefono un momento, poi riprova'); return; }
+        await put('?device_id=' + dev.id); } catch (e2) { say('Apri Spotify sul telefono un momento, poi riprova'); return; }
+    } else if (e.status === 403) { say('Per scegliere le canzoni serve Spotify Premium'); return; }
+    else { say('Spotify non risponde'); return; }
+  }
+  setTimeout(spNow, 800);
+}
+async function spCmd(method, path) {
+  try { await spApi(path, {method}); setTimeout(spNow, 600); }
+  catch (e) { say(e.status === 403 ? 'Per comandare la musica serve Spotify Premium' : e.status === 404 ? 'Apri Spotify sul telefono un momento, poi riprova' : 'Spotify non risponde'); }
+}
+const spToggle = () => mus.now && mus.now.is_playing ? spCmd('PUT', '/me/player/pause') : spPlay(null);
+async function spNow() { if (!sp) return; try { mus.now = await spApi('/me/player/currently-playing'); } catch (e) {} }
+function spOpen() { if (!sp) return; spNow(); if (!mus.open && !mus.lists[mus.tab]) spLoad(mus.tab); }
+setInterval(() => { if (running && sheet === 'music' && sp) spNow(); }, 5000);
+const spImgs = {};
+function spImg(url) {   // copertine (crossOrigin: così foto e video dello schermo continuano a funzionare)
+  if (!url) return null;
+  let im = spImgs[url]; if (!im) { im = spImgs[url] = new Image(); im.crossOrigin = 'anonymous'; im.src = url; }
+  return im.complete && im.naturalWidth ? im : null;
+}
+function musicRows() {
+  if (!sp) return [];
+  if (mus.open) {
+    const back = {label: '← ' + tr('Indietro'), sub: mus.open.label, plain: true, act: () => { mus.open = null; mus.tracks = null; sheetScroll = sheetScrollT = 0; }};
+    if (!mus.tracks) return [back, {label: tr('Carico…'), sub: '', plain: true}];
+    return [back, ...mus.tracks.map(t => ({...t, plain: true, act: () => spPlay({context_uri: mus.open.uri, offset: {uri: t.uri}})}))];
+  }
+  const list = mus.lists[mus.tab];
+  if (!list) { if (!mus.loading) spLoad(mus.tab); return [{label: tr('Carico…'), sub: '', plain: true}]; }
+  if (!list.length) return [{label: tr('Niente qui'), sub: '', plain: true}];
+  if (mus.tab === 0) return list.map(p => ({...p, plain: true, act: () => spOpenPlaylist(p)}));
+  const uris = list.map(t => t.uri);
+  return list.map((t, j) => ({...t, plain: true, act: () => spPlay({uris: uris.slice(j, j + 50)})}));
+}
+// ritorno dal login di Spotify
+if (isNative()) { const A = capPlugin('App'); if (A) A.addListener('appUrlOpen', e => {
+  if (e && e.url && e.url.startsWith('com.keygraffiti.app://spotify')) { const Br = capPlugin('Browser'); if (Br) Br.close().catch(() => {}); spHandleRedirect(e.url); } }); }
+else if (/[?&]code=/.test(location.search) && /[?&]state=/.test(location.search)) {
+  spHandleRedirect(location.href).finally(() => history.replaceState(null, '', location.pathname));
+}
+
 /* ---------- impostazioni (in alto a destra) e musica (in alto a sinistra) ---------- */
 function settingsSections() {
   const opt = (group, obj, key, name) => Object.keys(obj).map(k => ({label: k, sub: name, on: G[key] === k, act: () => { G[key] = k; saveG(); say(`${tr(group)}: ${tr(k)}`); }}));
@@ -762,6 +891,13 @@ function settingsSections() {
 }
 function sheetBox() {
   const ew = eye.width, eh = eye.height, L = topLayout(), maxH = eh * .96 - (L.y + L.h + eh * .04);
+  if (sheet === 'music') {
+    const w = Math.min(ew * .45, eh * .85), pad = w * .04, th = w * .1, gap = w * .018, bh = w * .1, np = w * .17, cb = w * .09, tb = w * .075, rh = w * .12;
+    const top = th + pad * .5 + np + gap + cb + gap + tb + pad * .5;
+    const full = sp ? top + Math.max(3, musicRows().length) * rh + pad * .3 : th + pad * 2 + w * .36;
+    const vh = Math.min(full, maxH); sheetScrollT = Math.max(0, Math.min(full - vh, sheetScrollT)); sheetScroll = Math.max(0, Math.min(full - vh, sheetScroll));
+    return {x: ew * .02, y: L.y + L.h + eh * .04, w, pad, th, gap, bh, np, cb, tb, rh, top, full, h: vh, scroll: sheetScroll};
+  }
   const size = w => { const pad = w * .04, th = w * .1, gap = w * .018, bw = (w - pad * 2 - gap * 4) / 5, bh = bw * .5, sh = w * .045;
     return {w, pad, th, gap, bw, bh, sh, h: sheet === 'settings' ? th + pad + settingsSections().length * (sh + bh + gap) + pad * .5 : th + pad * 2 + w * .36}; };
   const w0 = Math.min(ew * .6, eh * 1.1); let m = size(w0); if (m.h > maxH) m = size(Math.max(w0 * maxH / m.h, w0 * .8));
@@ -779,8 +915,21 @@ function sheetItems() {
       y += b.sh + b.bh + b.gap;
     });
     const clip = [b.y + b.th, b.y + b.h - b.pad * .3]; out.slice(1).forEach(it => it.clip = clip);
-  } else out.push({kind: 'btn', key: 'm1', label: 'Collega Spotify', sub: 'presto disponibile', disabled: true,
-    x: b.x + b.pad, y: b.y + b.h - b.pad - b.bh * 1.3, w: b.w - b.pad * 2, h: b.bh * 1.3, act: () => say('Spotify non è ancora attivo')});
+  } else if (!sp) out.push({kind: 'btn', key: 'm1', label: 'Collega Spotify', sub: SPOTIFY_CLIENT_ID ? 'accedi con il tuo account' : 'manca il Client ID',
+    x: b.x + b.pad, y: b.y + b.h - b.pad - b.bh * 1.3, w: b.w - b.pad * 2, h: b.bh * 1.3, act: spLogin});
+  else {
+    const x = b.x + b.pad, w = b.w - b.pad * 2, playing = mus.now && mus.now.is_playing;
+    let y = b.y + b.th + b.pad * .5 + b.np + b.gap; const cw = (w - b.gap * 3) / 4;
+    [['Indietro', 'canzone', () => spCmd('POST', '/me/player/previous')], [playing ? 'Pausa' : 'Play', 'musica', spToggle],
+     ['Avanti', 'canzone', () => spCmd('POST', '/me/player/next')], ['Scollega', 'Spotify', spLogout]]
+      .forEach(([label, sub, act], j) => out.push({kind: 'btn', key: `mc${j}`, label, sub, on: j === 1 && playing, x: x + j * (cw + b.gap), y, w: cw, h: b.cb, act}));
+    y += b.cb + b.gap; const tw = (w - b.gap * 2) / 3;
+    ['Playlist', 'Brani salvati', 'Recenti'].forEach((t, j) => out.push({kind: 'tab', key: `mt${j}`, label: t, on: !mus.open && mus.tab === j, x: x + j * (tw + b.gap), y, w: tw, h: b.tb,
+      act: () => { mus.tab = j; mus.open = null; mus.tracks = null; sheetScroll = sheetScrollT = 0; spOpen(); }}));
+    y += b.tb + b.pad * .5;
+    const clip = [y, b.y + b.h - b.pad * .3], nowUri = mus.now && mus.now.item && mus.now.item.uri;
+    musicRows().forEach((r, j) => out.push({...r, kind: 'row', key: `mr${j}`, on: !!r.uri && r.uri === nowUri, x, y: y - b.scroll + j * b.rh, w, h: b.rh - b.gap * .6, clip}));
+  }
   return out;
 }
 const inSheet = p => { if (!sheet) return false; const b = sheetBox(); return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; };
@@ -800,19 +949,28 @@ function drawSheetRaw() {
       else drawItem(it, dwellProg(it.key, dwMs()));
     }
     drawScrollbar(b);
-  } else {
+  } else if (!sp) {
     const cy = b.y + b.th + b.pad + b.w * .06;
     drawNote(b.x + b.pad + b.w * .05, cy, b.w * .06, 'rgba(255,255,255,.45)');
     g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = font(b.th * .42, FB);
     g.fillText('Spotify', b.x + b.pad + b.w * .13, cy - b.w * .025);
     g.fillStyle = 'rgba(255,255,255,.65)'; g.font = font(b.th * .26, FS, 500);
-    g.fillText(tr('Non collegato · per ora è spento'), b.x + b.pad + b.w * .13, cy + b.w * .03, b.w * .8);
-    g.fillText(tr('Presto potrai ascoltare la tua musica mentre dipingi.'), b.x + b.pad, cy + b.w * .12, b.w - b.pad * 2);
-    const it = list[1]; rr(g, it.x, it.y, it.w, it.h, it.h * .25); g.fillStyle = 'rgba(255,255,255,.06)'; g.fill();
-    g.setLineDash([6, 6]); g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.stroke(); g.setLineDash([]);
-    g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.5)'; g.font = font(it.h * .3, FB);
-    g.fillText(tr(it.label), it.x + it.w / 2, it.y + it.h * .38); g.font = font(it.h * .2, FS, 500);
-    g.fillText(tr(it.sub), it.x + it.w / 2, it.y + it.h * .72);
+    g.fillText(tr('Non collegato'), b.x + b.pad + b.w * .13, cy + b.w * .03, b.w * .8);
+    g.fillText(tr('Collegalo per scegliere le canzoni mentre dipingi (serve Premium).'), b.x + b.pad, cy + b.w * .12, b.w - b.pad * 2);
+    drawItem(list[1], dwellProg(list[1].key, dwMs()));
+  } else {
+    // canzone in riproduzione
+    const x = b.x + b.pad, y = b.y + b.th + b.pad * .5, it = mus.now && mus.now.item, s = b.np;
+    const im = it && spImg((it.album && it.album.images || []).slice(-1)[0]?.url);
+    rr(g, x, y, s, s, s * .12); g.fillStyle = 'rgba(255,255,255,.08)'; g.fill();
+    if (im) { g.save(); rr(g, x, y, s, s, s * .12); g.clip(); g.drawImage(im, x, y, s, s); g.restore(); } else drawNote(x + s / 2, y + s / 2, s * .35, 'rgba(255,255,255,.4)');
+    g.textAlign = 'left'; g.textBaseline = 'middle'; const tx = x + s + b.pad, tw = b.w - (tx - b.x) - b.pad;
+    g.fillStyle = '#fff'; g.font = font(s * .24, FB); g.fillText(it ? it.name : tr('Niente in riproduzione'), tx, y + s * .3, tw);
+    g.fillStyle = 'rgba(255,255,255,.65)'; g.font = font(s * .18, FS, 500);
+    g.fillText(it ? (it.artists || []).map(a => a.name).join(', ') : tr('Scegli una canzone qui sotto'), tx, y + s * .58, tw);
+    if (it) { g.fillStyle = mus.now.is_playing ? '#c6ff00' : 'rgba(255,255,255,.45)'; g.font = font(s * .15, FB); g.fillText(tr(mus.now.is_playing ? 'In riproduzione' : 'In pausa'), tx, y + s * .84, tw); }
+    for (const it2 of list.slice(1)) drawItem(it2, dwellProg(it2.key, it2.kind === 'tab' ? dwMs() * .7 : dwMs()));
+    drawScrollbar({...b, sbTop: b.y + b.top});
   }
 }
 function drawClose(x) {
@@ -852,7 +1010,7 @@ function topItems() {
     for (const d of favTools(i)) { out.push({...d, kind: 'btn', key: `q${i}t${d.label}`, x, y, w: u * 1.45, h: u}); x += u * 1.55; }
   });
   const ew = eye.width, cs = L.h;
-  out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => { sheet = sheet === 'music' ? null : 'music'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; }});
+  out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => { sheet = sheet === 'music' ? null : 'music'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; if (sheet === 'music') spOpen(); }});
   out.push({kind: 'icon', icon: 'gear', key: 'qgear', x: ew * .985 - cs, y: L.y, w: cs, h: cs, on: sheet === 'settings', act: () => { sheet = sheet === 'settings' ? null : 'settings'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; }});
   return out;
 }
@@ -925,12 +1083,25 @@ function drawItem(it, prog) {
 }
 function drawScrollbar(b) {   // barretta che compare solo quando c'è qualcosa da scorrere
   if (b.full <= b.h + 1) return;
-  const top = b.y + b.th + b.pad * .5, len = b.y + b.h - b.pad * .5 - top, x = b.x + b.w - b.pad * .4, bw = Math.max(3, b.pad * .18);
+  const top = b.sbTop ?? b.y + b.th + b.pad * .5, len = b.y + b.h - b.pad * .5 - top, x = b.x + b.w - b.pad * .4, bw = Math.max(3, b.pad * .18);
   const tl = Math.max(len * .15, len * b.h / b.full), ty = top + (len - tl) * b.scroll / (b.full - b.h);
   rr(g, x - bw / 2, top, bw, len, bw / 2); g.fillStyle = 'rgba(255,255,255,.1)'; g.fill();
   rr(g, x - bw / 2, ty, bw, tl, bw / 2); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
 }
 function drawItemRaw(it, prog) {
+  if (it.kind === 'row') {
+    rr(g, it.x, it.y, it.w, it.h, it.h * .18); g.fillStyle = it.on ? 'rgba(198,255,0,.16)' : 'rgba(255,255,255,.05)'; g.fill();
+    if (prog) { g.save(); g.clip(); g.fillStyle = 'rgba(198,255,0,.3)'; g.fillRect(it.x, it.y, it.w * prog, it.h); g.restore(); }
+    let tx = it.x + it.h * .15;
+    if (it.img !== undefined) { const s = it.h * .76, iy = it.y + (it.h - s) / 2, im = spImg(it.img);
+      if (im) g.drawImage(im, tx, iy, s, s); else { rr(g, tx, iy, s, s, s * .1); g.fillStyle = 'rgba(255,255,255,.1)'; g.fill(); }
+      tx += s + it.h * .2; }
+    const tw = it.x + it.w - tx - it.h * .2;
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = it.on ? '#c6ff00' : '#fff'; g.font = font(it.h * .3, FB);
+    g.fillText(it.plain ? it.label : tr(it.label), tx, it.y + it.h * (it.sub ? .36 : .52), tw);
+    if (it.sub) { g.globalAlpha = .65; g.font = font(it.h * .22, FS, 500); g.fillText(it.sub, tx, it.y + it.h * .7, tw); g.globalAlpha = 1; }
+    return;
+  }
   if (it.kind === 'wheel') {
     const cx = it.x + it.w / 2, cy = it.y + it.h / 2, R = it.w / 2;
     g.drawImage(wheelImg(it.w), it.x, it.y, it.w, it.h);
@@ -1012,6 +1183,7 @@ function drawTabs() {
   const ew = eye.width, eh = eye.height, tw = eh * .055, th = eh * .26;
   if (cards[0].open && cards[1].open) return;
   ['L', 'R'].forEach(side => {
+    if (cards.some(c => c.open && c.side === side)) return;   // scheda aperta da questo lato: la linguetta sparisce finché non la chiudi
     const x = side === 'L' ? 0 : ew - tw, prog = dwellProg('open' + side, 350);
     rr(g, x - (side === 'L' ? 12 : 0), eh / 2 - th / 2, tw + 12, th, tw * .5);
     g.fillStyle = prog ? `rgba(198,255,0,${.4 + prog * .5})` : 'rgba(11,11,15,.72)'; g.fill();

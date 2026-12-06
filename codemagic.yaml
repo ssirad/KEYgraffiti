@@ -34,8 +34,8 @@ workflows:
         script: |
           npm init -y > /dev/null
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          # plugins: save/share photos and videos, vibration
-          npm install @capacitor/filesystem@6 @capacitor/share@6 @capacitor/haptics@6
+          # plugins: save/share photos and videos, vibration, Spotify sign-in (browser + return to the app)
+          npm install @capacitor/filesystem@6 @capacitor/share@6 @capacitor/haptics@6 @capacitor/browser@6 @capacitor/app@6
           npm install --save-dev @capacitor/assets@3
       - name: Create the Android project
         script: |

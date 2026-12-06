@@ -30,6 +30,24 @@ Capacitor, starting from the files above. During the build Codemagic also:
 
 Every time you push changes to the `main` branch on GitHub, Codemagic builds a new APK automatically.
 
+## Connecting Spotify
+
+The Music panel (top left) lets you browse your playlists, liked songs and recently played songs and pick
+one to play. The music plays from the Spotify app; KEYgraffiti only controls it. Picking songs and the
+play/pause/next buttons need **Spotify Premium**.
+
+1. Go to [developer.spotify.com](https://developer.spotify.com/dashboard), sign in and click **Create app**.
+2. Add these **Redirect URIs**:
+   - `com.keygraffiti.app://spotify` (for the Android app)
+   - the address of the web version, if you use one (for example `https://your-site.netlify.app/`)
+3. Tick **Web API** and save.
+4. Copy the **Client ID** and paste it in `index.html`, in the line `const SPOTIFY_CLIENT_ID = '';`
+   (it is not a secret).
+5. While the Spotify app is in development mode, only the accounts you add under **User Management**
+   in the dashboard can sign in.
+
+If a song does not start, open the Spotify app on your phone for a moment and try again.
+
 ## Installing the APK on your phone
 
 1. Copy the `.apk` file to your Android phone (or download it straight from the Codemagic build page on the phone).
