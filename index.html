@@ -161,7 +161,8 @@ const EN = {
   'salva': 'save', 'tutto il muro': 'whole wall', 'vista': 'view', 'mani': 'hands', 'sì': 'yes', 'no': 'no', 'guida': 'guide', 'esci': 'exit',
   'selezione': 'selection', 'pizzico': 'pinch', 'lingua': 'language', 'modalità': 'mode', 'tecnica': 'technique',
   'Veloce': 'Fast', 'Normale': 'Normal', 'Piccolo': 'Small', 'Grande': 'Large', 'Molto grande': 'Extra large',
-  'Dimensione del testo': 'Text size', 'testo': 'text', 'Lenta': 'Slow', 'Bassa': 'Low', 'Alta': 'High',
+  'Dimensione del testo': 'Text size', 'testo': 'text', 'Cerchio colori': 'Color wheel', 'Colori base': 'Basic colors',
+  'scegli altri colori': 'pick more colors', 'torna alla griglia': 'back to the grid', 'Misura gomma': 'Eraser size', 'Piccola': 'Small', 'Enorme': 'Huge', 'Lenta': 'Slow', 'Bassa': 'Low', 'Alta': 'High',
   'Colori': 'Colors', 'Strumenti': 'Tools', 'Tecniche': 'Techniques', 'Recenti': 'Recent', 'Più usati': 'Most used', 'Impostazioni': 'Settings',
   'Musica': 'Music', 'Lingua e modalità': 'Language and mode', 'Velocità di selezione': 'Selection speed', 'Sensibilità del pizzico': 'Pinch sensitivity',
   'Funzioni': 'Features', 'Generali': 'General', 'Colore 1': 'Color 1', 'Colore 2': 'Color 2', 'principale': 'main', 'outline, ombra, fade': 'outline, shadow, fade',
@@ -273,7 +274,8 @@ const TECH = [
   ['glint', 'Brillantino', 'Ogni pizzico mette una stellina di luce: i riflessi finali dei writer.'],
   ['dust', 'Spolvero', 'Spruzzo leggero e largo per sfumature e ombreggiature.']];
 const dwMs = () => DWELL[G.dwell];
-const FOV = 60, DEG = 10, HOME_YAW = 180;
+const DEG = 10, HOME_YAW = 180, CAM_DIAG = 76;   // CAM_DIAG: angolo di visuale (diagonale) tipico della fotocamera di un telefono
+let FOV = 60;   // gradi mostrati in orizzontale sullo schermo: si ricalcola dalla fotocamera
 const world = document.createElement('canvas'); world.width = 360 * DEG; world.height = 150 * DEG;
 const wg = world.getContext('2d');
 
@@ -284,8 +286,8 @@ const mkHand = (name, ring, c, c2) => ({name, ring, S: mkSet(c, c2), cursor: nul
 const hands = [mkHand('Mano 1', '#ffffff', COLORS[6], COLORS[14]), mkHand('Mano 2', '#c6ff00', COLORS[0], COLORS[14])];
 const cards = [{open: false, side: 'L', x: null, y: null, tab: 0}, {open: false, side: 'R', x: null, y: null, tab: 0}];
 const touchSrc = {lastW: null, fadeD: 0, ref: 0, base: 0, get S() { return hands[1].S; }};
-let vr = true, landmarker = null, lastVideoTime = -1, yaw = HOME_YAW, pitch = 0, lastMotion = 0, T = 0, running = false;
-let phase = 'paint', calib = {since: 0}, labelOf = null, lastDets = [], sheet = null, sheetScroll = 0, tut = null, hoverDesc = null;
+let vr = true, landmarker = null, lastVideoTime = -1, yaw = HOME_YAW, pitch = 0, roll = 0, lastMotion = 0, T = 0, running = false;
+let phase = 'paint', calib = {since: 0}, labelOf = null, lastDets = [], sheet = null, sheetScroll = 0, sheetScrollT = 0, sheetOpenT = 0, tut = null, hoverDesc = null;
 let touch = null, mouseDrag = null, drips = [], undo = [], toast = {txt: '', t: 0}, wasSpraying = false;
 window.graffiti = {hands, get phase() { return phase; }, get tut() { return tut; }};
 
@@ -293,13 +295,31 @@ const say = t => toast = {txt: tr(t), t: performance.now()};
 const recenter = () => { yaw = HOME_YAW; pitch = 0; say('Vista ricentrata'); };
 
 function onMotion(e) {
-  const r = e.rotationRate, now = performance.now();
-  if (!r || r.beta == null) { lastMotion = now; return; }
+  const r = e.rotationRate, a = e.accelerationIncludingGravity, now = performance.now();
   const dt = lastMotion ? Math.min((now - lastMotion) / 1000, .1) : 0; lastMotion = now;
-  const ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 90;
-  const s = (ang === 270 || ang === -90) ? -1 : 1;
-  yaw += -r.beta * dt * s;
-  pitch = Math.max(-45, Math.min(45, pitch - r.gamma * dt * s));
+  let ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 90; ang = ((ang % 360) + 360) % 360;
+  // da assi del telefono (x, y) ad assi dello schermo (destra, su), in verticale e in orizzontale
+  const toScreen = (vx, vy) => ang === 90 ? [-vy, vx] : ang === 180 ? [-vx, -vy] : ang === 270 ? [vy, -vx] : [vx, vy];
+  if (r && r.beta != null) {   // giroscopio: rotazione veloce e precisa
+    const [rr, ru] = toScreen(r.beta, r.gamma), c = Math.cos(roll), sn = Math.sin(roll);
+    yaw -= (ru * c + rr * sn) * dt;
+    pitch += (rr * c - ru * sn) * dt;
+    roll += (r.alpha || 0) * dt * Math.PI / 180;
+  }
+  if (a && a.x != null) {   // gravità: corregge piano piano inclinazione e su/giù, così non si spostano col tempo
+    const [gr, gu] = toScreen(a.x, a.y), n = Math.hypot(gr, gu, a.z || 0), side = Math.hypot(gr, gu);
+    if (n > 7 && n < 12.5) {
+      const aPitch = -Math.atan2(a.z || 0, side) * 180 / Math.PI; pitch += (aPitch - pitch) * .03;
+      if (side > 4) { let d = Math.atan2(gr, gu) - roll; d = Math.atan2(Math.sin(d), Math.cos(d)); roll += d * .04; }
+    }
+  }
+  pitch = Math.max(-45, Math.min(45, pitch));
+}
+function updateFov() {   // quanti gradi di mondo entrano nello schermo, in base a fotocamera e ritaglio del video
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
+  const ew = eye.width, eh = eye.height, sc = Math.max(ew / vw, eh / vh);
+  const tanH = Math.tan(CAM_DIAG / 2 * Math.PI / 180) * vw / Math.hypot(vw, vh);
+  FOV = 2 * Math.atan(tanH * ew / (vw * sc)) * 180 / Math.PI;
 }
 
 /* ---------- avvio e uscita ---------- */
@@ -358,17 +378,22 @@ addEventListener('resize', resize);
 /* ---------- muro virtuale (cilindro di 360°) ---------- */
 const mod = (a, n) => ((a % n) + n) % n;
 function screenToWorld(px, py) {
-  const ppd = eye.width / FOV;
-  return {x: mod((yaw + (px - eye.width / 2) / ppd) * DEG, world.width), y: (75 - (pitch + (eye.height / 2 - py) / ppd)) * DEG};
+  const ppd = eye.width / FOV, x = px - eye.width / 2, y = py - eye.height / 2, c = Math.cos(roll), s = Math.sin(roll);
+  const lx = x * c + y * s, ly = -x * s + y * c;   // tolgo l'inclinazione del telefono
+  return {x: mod((yaw + lx / ppd) * DEG, world.width), y: (75 - pitch + ly / ppd) * DEG};
 }
 function drawWorld(gc) {
-  const W = world.width, sw = FOV * DEG, sh = sw * eye.height / eye.width;
-  const sx = mod(yaw * DEG - sw / 2, W), sy = Math.max(0, Math.min(world.height - sh, (75 - pitch) * DEG - sh / 2));
-  const dw = eye.width, dh = eye.height;
-  if (sx + sw <= W) gc.drawImage(world, sx, sy, sw, sh, 0, 0, dw, dh);
-  else { const w1 = W - sx, d1 = dw * w1 / sw;
-    gc.drawImage(world, sx, sy, w1, sh, 0, 0, Math.ceil(d1) + 1, dh);
-    gc.drawImage(world, 0, sy, sw - w1, sh, Math.floor(d1), 0, dw - Math.floor(d1), dh); }
+  const W = world.width, dw = eye.width, dh = eye.height, ppd = dw / FOV;
+  const ca = Math.abs(Math.cos(roll)), sa = Math.abs(Math.sin(roll)), bw = dw * ca + dh * sa, bh = dw * sa + dh * ca;   // area da coprire col telefono inclinato
+  const sw = bw / ppd * DEG, sh = bh / ppd * DEG, sx = mod(yaw * DEG - sw / 2, W), sy = (75 - pitch) * DEG - sh / 2;
+  const y0 = Math.max(0, sy), y1 = Math.min(world.height, sy + sh); if (y1 <= y0) return;
+  const dy = (y0 - sy) / sh * bh, dhh = (y1 - y0) / sh * bh;
+  gc.save(); gc.translate(dw / 2, dh / 2); gc.rotate(roll); gc.translate(-bw / 2, -bh / 2);
+  if (sx + sw <= W) gc.drawImage(world, sx, y0, sw, y1 - y0, 0, dy, bw, dhh);
+  else { const w1 = W - sx, d1 = bw * w1 / sw;
+    gc.drawImage(world, sx, y0, w1, y1 - y0, 0, dy, Math.ceil(d1) + 1, dhh);
+    gc.drawImage(world, 0, y0, sw - w1, y1 - y0, Math.floor(d1), dy, bw - Math.floor(d1), dhh); }
+  gc.restore();
 }
 function drawVideo(gc) {
   const ew = eye.width, eh = eye.height;
@@ -387,10 +412,33 @@ const seams = (x, R) => { const W = world.width, o = [0]; if (x < R * 3) o.push(
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, t) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
 const dark = (h, k) => `rgb(${hex(h).map(v => Math.round(v * k)).join(',')})`;
-const eraserDeg = S => Math.max(CAPS[S.cap].r * 1.3, 1.8);
+const WHEEL_H = 24, WHEEL_R = 7;
+function wheelColor(hi, ri) {
+  const h = hi * 360 / WHEEL_H / 60, x = 1 - Math.abs(h % 2 - 1), seg = Math.floor(h) % 6;
+  const pure = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][seg], t = ri / (WHEEL_R - 1);
+  const rgb = pure.map(v => t <= .5 ? 1 + (v - 1) * t / .5 : v * (1 - (t - .5) / .5 * .75));
+  return '#' + rgb.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+function wheelCell(dx, dy) {   // dx, dy da -1 a 1 rispetto al centro; null se fuori dal cerchio
+  const r = Math.hypot(dx, dy); if (r > 1) return null;
+  const a = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+  return [Math.floor(a / (360 / WHEEL_H)) % WHEEL_H, Math.min(WHEEL_R - 1, Math.floor(r * WHEEL_R))];
+}
+const wheelCache = {};
+function wheelImg(size) {
+  size = Math.max(32, Math.round(size)); if (wheelCache[size]) return wheelCache[size];
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), im = x.createImageData(size, size);
+  for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
+    const cell = wheelCell((px + .5) / size * 2 - 1, (py + .5) / size * 2 - 1); if (!cell) continue;
+    const [r, g2, b] = hex(wheelColor(...cell)), o = (py * size + px) * 4; im.data[o] = r; im.data[o + 1] = g2; im.data[o + 2] = b; im.data[o + 3] = 255;
+  }
+  x.putImageData(im, 0, 0); return wheelCache[size] = c;
+}
+const ERASER = {Piccola: .55, Media: 1, Grande: 1.8, Enorme: 3};
+const eraserDeg = S => Math.max(CAPS[S.cap].r * 1.3, 1.8) * (ERASER[S.esize] || 1);
 const distMult = src => src.S.dist && src.ref && src.base ? Math.max(.45, Math.min(2.6, src.ref / src.base)) : 1;
 function erase(S, p, prev) {
-  const R = eraserDeg(S) * DEG, near = prev && Math.abs(prev.x - p.x) < world.width / 2 && Math.hypot(prev.x - p.x, prev.y - p.y) < R * 12;
+  const R = eraserDeg(S) * DEG, near = prev && Math.abs(prev.x - p.x) < world.width / 2 && Math.hypot(prev.x - p.x, prev.y - p.y) < Math.max(R * 12, 40 * DEG);
   wg.save(); wg.globalCompositeOperation = 'destination-out'; wg.lineCap = 'round'; wg.lineWidth = R * 2; wg.strokeStyle = '#000'; wg.fillStyle = '#000';
   for (const o of seams(p.x, R)) { wg.beginPath();
     if (near) { wg.moveTo(prev.x + o, prev.y); wg.lineTo(p.x + o, p.y); wg.stroke(); } else { wg.arc(p.x + o, p.y, R, 0, 7); wg.fill(); } }
@@ -417,37 +465,48 @@ function spray(px, py, src, fist, first) {
   src.lastMode = mode;
   if (mode === 'e') { erase(S, p, src.lastW); src.lastW = p; return; }
   if (mode === 'g') { if (first) glint(p, cap.r * DEG); src.lastW = p; return; }
+  const prevW = src.lastW;
   if (src.lastW) src.fadeD += Math.hypot(p.x - src.lastW.x, p.y - src.lastW.y);
   src.lastW = p;
   let R = cap.r * DEG * m * (S.dust ? 1.8 : 1);
   const soft = Math.min(1, cap.soft + (m - 1) * .3), col = S.fade ? mix(S.color[1], S.color2[1], (Math.sin(src.fadeD / (12 * DEG)) + 1) / 2) : S.color[1];
-  const offs = seams(p.x, R * 1.6), ang = -.65;
-  const n = Math.round((S.dust ? 18 : 55 + 35 * soft) * k * Math.sqrt(R / (2.2 * DEG)) + 15);
-  wg.fillStyle = col;
-  for (let i = 0; i < n; i++) {
-    let dx, dy;
-    if (cap.flat) { const u = (Math.random() - .5) * 2 * R, v = (Math.random() - .5) * R * .22; dx = u * Math.cos(ang) - v * Math.sin(ang); dy = u * Math.sin(ang) + v * Math.cos(ang); }
-    else { const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()) * (Math.random() < .8 - soft * .3 ? .6 : 1); dx = Math.cos(a) * d; dy = Math.sin(a) * d; }
-    wg.globalAlpha = Math.min(1, (S.dust ? .06 : (.15 + Math.random() * .25) * (1 - soft * .35)) * k);
-    const s = .8 + Math.random() * 2;
-    for (const o of offs) wg.fillRect(p.x + dx + o, p.y + dy, s, s);
+  // punti intermedi tra la posizione di prima e quella di adesso: niente buchi tra un fotogramma e l'altro
+  const pts = [p], ang = -.65; let nk = 1;
+  if (prevW) { let dx = p.x - prevW.x; const W = world.width, dy = p.y - prevW.y;
+    if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W;
+    const d = Math.hypot(dx, dy), step = Math.max(R * .35, 2);
+    if (d > step && d < 40 * DEG) { const k = Math.min(60, Math.ceil(d / step)); pts.length = 0;
+      for (let j = 1; j <= k; j++) pts.push({x: mod(prevW.x + dx * j / k, W), y: prevW.y + dy * j / k});
+      nk = Math.max(1, d / (R * .8)) / k; } }
+  for (const q of pts) {
+    const offs = seams(q.x, R * 1.6);
+    const n = Math.max(6, nk * Math.round((S.dust ? 18 : 55 + 35 * soft) * k * Math.sqrt(R / (2.2 * DEG)) + 15));
+    wg.fillStyle = col;
+    for (let i = 0; i < n; i++) {
+      let dx, dy;
+      if (cap.flat) { const u = (Math.random() - .5) * 2 * R, v = (Math.random() - .5) * R * .22; dx = u * Math.cos(ang) - v * Math.sin(ang); dy = u * Math.sin(ang) + v * Math.cos(ang); }
+      else { const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()) * (Math.random() < .8 - soft * .3 ? .6 : 1); dx = Math.cos(a) * d; dy = Math.sin(a) * d; }
+      wg.globalAlpha = Math.min(1, (S.dust ? .06 : (.15 + Math.random() * .25) * (1 - soft * .35)) * k);
+      const s = .8 + Math.random() * 2;
+      for (const o of offs) wg.fillRect(q.x + dx + o, q.y + dy, s, s);
+    }
+    if (!S.dust) {
+      wg.globalAlpha = Math.min(1, .45 * k * (1 - soft * .55) * Math.min(1, nk * 1.6));
+      for (const o of offs) { wg.beginPath();
+        if (cap.flat) { wg.ellipse(q.x + o, q.y, R * .9, R * .12, ang, 0, 7); } else wg.arc(q.x + o, q.y, R * .28, 0, 7);
+        wg.fill(); }
+    }
+    // effetti che vanno SOTTO la vernice già spruzzata
+    wg.save(); wg.globalCompositeOperation = 'destination-over';
+    for (const o of offs) {
+      const x = q.x + o;
+      if (S.outline) { wg.globalAlpha = .95; wg.fillStyle = S.color2[1]; wg.beginPath(); wg.arc(x, q.y, R * .85, 0, 7); wg.fill(); }
+      if (S.d3) { wg.globalAlpha = 1; wg.fillStyle = dark(S.color2[1], .7); for (let j = 1; j <= 6; j++) { wg.beginPath(); wg.arc(x + j * R * .12, q.y + j * R * .12, R * .7, 0, 7); wg.fill(); } }
+      if (S.shadow) { wg.globalAlpha = .25 * Math.min(1, nk * 1.6); wg.fillStyle = '#000'; wg.beginPath(); wg.arc(x + R * 1.1, q.y + R * 1.1, R * 1.1, 0, 7); wg.fill(); }
+    }
+    wg.restore(); wg.globalAlpha = 1;
+    if (S.drips && !S.dust && Math.random() < .006 * k * Math.min(1, nk)) drips.push({x: q.x + (Math.random() - .5) * R * .5, y: q.y, len: 0, max: 12 + Math.random() * 40, c: col, w: Math.max(1.5, R * .1)});
   }
-  if (!S.dust) {
-    wg.globalAlpha = Math.min(1, .45 * k * (1 - soft * .55));
-    for (const o of offs) { wg.beginPath();
-      if (cap.flat) { wg.ellipse(p.x + o, p.y, R * .9, R * .12, ang, 0, 7); } else wg.arc(p.x + o, p.y, R * .28, 0, 7);
-      wg.fill(); }
-  }
-  // effetti che vanno SOTTO la vernice già spruzzata
-  wg.save(); wg.globalCompositeOperation = 'destination-over';
-  for (const o of offs) {
-    const x = p.x + o;
-    if (S.outline) { wg.globalAlpha = .95; wg.fillStyle = S.color2[1]; wg.beginPath(); wg.arc(x, p.y, R * .85, 0, 7); wg.fill(); }
-    if (S.d3) { wg.globalAlpha = 1; wg.fillStyle = dark(S.color2[1], .7); for (let j = 1; j <= 6; j++) { wg.beginPath(); wg.arc(x + j * R * .12, p.y + j * R * .12, R * .7, 0, 7); wg.fill(); } }
-    if (S.shadow) { wg.globalAlpha = .25; wg.fillStyle = '#000'; wg.beginPath(); wg.arc(x + R * 1.1, p.y + R * 1.1, R * 1.1, 0, 7); wg.fill(); }
-  }
-  wg.restore(); wg.globalAlpha = 1;
-  if (S.drips && !S.dust && Math.random() < .006 * k) drips.push({x: p.x + (Math.random() - .5) * R * .5, y: p.y, len: 0, max: 12 + Math.random() * 40, c: col, w: Math.max(1.5, R * .1)});
 }
 function growDrips() {
   for (const d of drips) { const w = d.w * (1 - .6 * d.len / d.max);
@@ -474,7 +533,7 @@ function pickColor(i, c) {
   const S = hands[i].S;
   if (G.expert && S.target === 2) { S.color2 = c; say(`${tr(hands[i].name)}: ${tr('Colore 2')} ${tr(c[0])}`); return; }
   S.color = c; S.eraser = false; S.glint = false; say(`${tr(hands[i].name)}: ${tr(c[0])}`);
-  const j = S.recent.indexOf(c); if (j >= 0) S.recent.splice(j, 1);
+  const j = S.recent.findIndex(x => x[1] === c[1]); if (j >= 0) S.recent.splice(j, 1);
   S.recent.unshift(c); if (S.recent.length > 4) S.recent.pop();
   if (tut && tut.step === 3) tutNext();
 }
@@ -485,6 +544,7 @@ function toolDefs(i) {
   const defs = [
     ...caps.map(k => ({label: k, sub: 'cap', on: S.cap === k, desc: CAPS[k].desc, fn: () => { S.cap = k; say(`${who}: cap ${tr(k)}`); }})),
     {label: 'Gomma', sub: S.eraser ? 'attiva' : 'spenta', on: S.eraser, fn: () => { S.eraser = !S.eraser; say(`${who}: ${tr('Gomma')} ${tr(S.eraser ? 'attiva' : 'spenta')}`); }},
+    {label: 'Misura gomma', sub: S.esize || 'Media', fn: () => { const k = Object.keys(ERASER); S.esize = k[(k.indexOf(S.esize || 'Media') + 1) % k.length]; say(`${who}: ${tr('Misura gomma')} ${tr(S.esize)}`); }},
     ...Object.keys(PRESS).map(k => ({label: k, sub: 'pressione', on: S.press === k, fn: () => { S.press = k; say(`${who}: ${tr('pressione')} ${tr(k)}`); }})),
     {label: 'Colature', sub: S.drips ? 'attive' : 'spente', on: S.drips, fn: () => { S.drips = !S.drips; say(`${who}: ${tr('Colature')} ${tr(S.drips ? 'attive' : 'spente')}`); }},
     {label: 'Annulla', sub: undo.length + ' ' + tr('passi'), fn: () => { const u = undo.pop(); if (u) { wg.clearRect(0, 0, world.width, world.height); wg.drawImage(u, 0, 0); say('Annullato'); } else say('Niente da annullare'); }},
@@ -567,7 +627,7 @@ function sheetBox() {
   const size = w => { const pad = w * .04, th = w * .1, gap = w * .018, bw = (w - pad * 2 - gap * 4) / 5, bh = bw * .5, sh = w * .045;
     return {w, pad, th, gap, bw, bh, sh, h: sheet === 'settings' ? th + pad + settingsSections().length * (sh + bh + gap) + pad * .5 : th + pad * 2 + w * .36}; };
   const w0 = Math.min(ew * .6, eh * 1.1); let m = size(w0); if (m.h > maxH) m = size(Math.max(w0 * maxH / m.h, w0 * .8));
-  const vh = Math.min(m.h, maxH); sheetScroll = Math.max(0, Math.min(m.h - vh, sheetScroll));
+  const vh = Math.min(m.h, maxH); sheetScrollT = Math.max(0, Math.min(m.h - vh, sheetScrollT)); sheetScroll = Math.max(0, Math.min(m.h - vh, sheetScroll));
   return {x: sheet === 'settings' ? ew - m.w - ew * .02 : ew * .02, y: L.y + L.h + eh * .04, ...m, full: m.h, h: vh, scroll: sheetScroll};
 }
 function sheetItems() {
@@ -586,8 +646,8 @@ function sheetItems() {
   return out;
 }
 const inSheet = p => { if (!sheet) return false; const b = sheetBox(); return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; };
-function drawSheet() {
-  if (!sheet) return;
+function drawSheet() { if (sheet) appear(sheetOpenT, drawSheetRaw); }
+function drawSheetRaw() {
   const b = sheetBox(), list = sheetItems();
   g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = b.w * .07; g.shadowOffsetY = b.w * .03;
   rr(g, b.x, b.y, b.w, b.h, b.th * .35); g.fillStyle = 'rgba(14,14,20,.95)'; g.fill(); g.restore();
@@ -654,27 +714,27 @@ function topItems() {
     for (const d of favTools(i)) { out.push({...d, kind: 'btn', key: `q${i}t${d.label}`, x, y, w: u * 1.45, h: u}); x += u * 1.55; }
   });
   const ew = eye.width, cs = L.h;
-  out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => { sheet = sheet === 'music' ? null : 'music'; sheetScroll = 0; }});
-  out.push({kind: 'icon', icon: 'gear', key: 'qgear', x: ew * .985 - cs, y: L.y, w: cs, h: cs, on: sheet === 'settings', act: () => { sheet = sheet === 'settings' ? null : 'settings'; sheetScroll = 0; }});
+  out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => { sheet = sheet === 'music' ? null : 'music'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; }});
+  out.push({kind: 'icon', icon: 'gear', key: 'qgear', x: ew * .985 - cs, y: L.y, w: cs, h: cs, on: sheet === 'settings', act: () => { sheet = sheet === 'settings' ? null : 'settings'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; }});
   return out;
 }
 const inTop = p => { const L = topLayout(); return p.y >= L.y && p.y <= L.y + L.h && (L.pills.some((q, i) => pillOn(i) && p.x >= q.x && p.x <= q.x + q.w) || !!hit(topItems(), p)); };
 
 /* ---------- schede volanti delle mani (con le tab) ---------- */
 const TABS = () => G.expert ? ['Colori', 'Strumenti', 'Tecniche'] : ['Colori', 'Strumenti'];
-function cardBox(i) {
-  const ew = eye.width, eh = eye.height, L = topLayout();
-  let w = Math.min(ew * .3, eh * .54);
-  const size = w => { const pad = w * .05, cell = (w - pad * 2) / 5, bh = cell * .62, gap = cell * .1, th = cell * .9, tb = cell * .62;
-    const content = Math.max(cell * 3 + bh * 1.2, (bh + gap) * 4 + bh * .9);
-    return {pad, cell, bh, gap, th, tb, content, h: th + tb + pad * 1.6 + content + pad}; };
-  let m = size(w); const maxH = eh * .96 - (L.y + L.h + eh * .04), w0 = w;
-  if (m.h > maxH) { w = Math.max(w0 * maxH / m.h, w0 * .8); m = size(w); }
-  const vh = Math.min(m.h, maxH), c = cards[i];
-  if (c.x === null) { c.x = c.side === 'L' ? ew * .05 : ew - w - ew * .05; c.y = L.y + L.h + eh * .04; }
+function cardBox(i) {   // scheda stretta e verticale: quello che non ci sta si raggiunge scorrendo
+  const ew = eye.width, eh = eye.height, L = topLayout(), c = cards[i], tabs = TABS();
+  const tab = tabs[Math.min(c.tab, tabs.length - 1)];
+  const w = Math.min(ew * .2, eh * .36), pad = w * .06, inner = w - pad * 2, cell = inner / 3, gap = cell * .12;
+  const bh = cell * .72, th = cell * .85, tb = cell * .6, desc = tab === 'Colori' ? 0 : bh * 1.6;
+  let content;
+  if (tab === 'Colori') content = (G.expert ? (bh + gap) * 2 + gap : 0) + bh + gap * 2 + (c.wheel ? inner : Math.ceil(COLORS.length / 3) * cell);
+  else content = Math.ceil((tab === 'Strumenti' ? toolDefs(i) : techDefs(i)).length / 2) * (bh + gap);
+  const full = th + tb + pad * 1.6 + content + pad + desc, maxH = eh * .96 - (L.y + L.h + eh * .04), vh = Math.min(full, maxH);
+  if (c.x === null) { c.x = c.side === 'L' ? ew * .02 : ew - w - ew * .02; c.y = L.y + L.h + eh * .04; }
   c.x = Math.max(0, Math.min(ew - w, c.x)); c.y = Math.max(0, Math.min(eh - vh, c.y));
-  c.scroll = Math.max(0, Math.min(m.h - vh, c.scroll || 0));
-  return {x: c.x, y: c.y + Math.sin(T / 1400 + i * 2.1) * eh * .005, w, ...m, full: m.h, h: vh, scroll: c.scroll};
+  c.scrollT = Math.max(0, Math.min(full - vh, c.scrollT || 0)); c.scroll = Math.max(0, Math.min(full - vh, c.scroll || 0));
+  return {x: c.x, y: c.y + Math.sin(T / 1400 + i * 2.1) * eh * .005, w, pad, cell, bh, gap, th, tb, desc, full, h: vh, scroll: c.scroll};
 }
 function cardItems(i) {
   const b = cardBox(i), out = [], S = hands[i].S, tabs = TABS(), card = cards[i];
@@ -682,33 +742,42 @@ function cardItems(i) {
   out.push({kind: 'close', key: `k${i}x`, x: b.x + b.w - b.th * .95, y: b.y + b.th * .12, w: b.th * .76, h: b.th * .76, act: () => { card.open = false; }});
   out.push({kind: 'drag', key: `k${i}d`, x: b.x, y: b.y, w: b.w - b.th, h: b.th});
   const tw = (b.w - b.pad * 2 - b.gap * (tabs.length - 1)) / tabs.length, ty = b.y + b.th + b.pad * .5;
-  tabs.forEach((t, j) => out.push({kind: 'tab', key: `k${i}tab${j}`, label: t, on: card.tab === j, x: b.x + b.pad + j * (tw + b.gap), y: ty, w: tw, h: b.tb, act: () => { card.tab = j; card.scroll = 0; }}));
-  const clip = [ty + b.tb + b.pad * .5, b.y + b.h - b.pad * .3], n0 = out.length;
+  tabs.forEach((t, j) => out.push({kind: 'tab', key: `k${i}tab${j}`, label: t, on: card.tab === j, x: b.x + b.pad + j * (tw + b.gap), y: ty, w: tw, h: b.tb, act: () => { card.tab = j; card.scroll = card.scrollT = 0; }}));
+  const clip = [ty + b.tb + b.pad * .5, b.y + b.h - b.pad * .3 - b.desc], n0 = out.length, inner = b.w - b.pad * 2;
   let y = ty + b.tb + b.pad - b.scroll;
   const tab = tabs[card.tab];
   if (tab === 'Colori') {
-    if (G.expert) {
-      const hw = (b.w - b.pad * 2 - b.gap) / 2;
-      [1, 2].forEach(t => out.push({kind: 'btn', key: `k${i}tg${t}`, label: t === 1 ? 'Colore 1' : 'Colore 2', sub: t === 1 ? 'principale' : 'outline, ombra, fade',
-        swatch: (t === 1 ? S.color : S.color2)[1], on: S.target === t, x: b.x + b.pad + (t - 1) * (hw + b.gap), y, w: hw, h: b.bh, act: () => { S.target = t; }}));
-      y += b.bh * 1.2;
+    if (G.expert) {   // Colore 1 e Colore 2 uno sotto l'altro, larghi quanto la scheda
+      [1, 2].forEach(t => { out.push({kind: 'btn', key: `k${i}tg${t}`, label: t === 1 ? 'Colore 1' : 'Colore 2', sub: t === 1 ? 'principale' : 'outline, ombra, fade',
+        swatch: (t === 1 ? S.color : S.color2)[1], on: S.target === t, x: b.x + b.pad, y, w: inner, h: b.bh, act: () => { S.target = t; }}); y += b.bh + b.gap; });
+      y += b.gap;
     }
     const cur = G.expert && S.target === 2 ? S.color2 : S.color;
-    COLORS.forEach((c, j) => out.push({kind: 'color', key: `k${i}c${j}`, x: b.x + b.pad + (j % 5) * b.cell, y: y + Math.floor(j / 5) * b.cell, w: b.cell, h: b.cell,
+    out.push({kind: 'btn', key: `k${i}wh`, label: card.wheel ? 'Colori base' : 'Cerchio colori', sub: card.wheel ? 'torna alla griglia' : 'scegli altri colori',
+      swatch: cur[1], on: false, x: b.x + b.pad, y, w: inner, h: b.bh, act: () => { card.wheel = !card.wheel; card.scrollT = 0; }});
+    y += b.bh + b.gap * 2;
+    if (card.wheel) out.push({kind: 'wheel', key: `k${i}w`, x: b.x + b.pad, y, w: inner, h: inner, cur: cur[1], act: () => {},
+      pick: col => pickColor(i, [col.toUpperCase(), col])});
+    else COLORS.forEach((c, j) => out.push({kind: 'color', key: `k${i}c${j}`, x: b.x + b.pad + (j % 3) * b.cell, y: y + Math.floor(j / 3) * b.cell, w: b.cell, h: b.cell,
       c: c[1], on: cur === c && !S.eraser, act: () => pickColor(i, c)}));
   } else {
-    const list = tab === 'Strumenti' ? toolDefs(i) : techDefs(i), bw = (b.w - b.pad * 2 - b.gap * 3) / 4;
-    list.forEach((d, j) => out.push({...d, kind: 'btn', key: `k${i}${tab}${j}`, x: b.x + b.pad + (j % 4) * (bw + b.gap), y: y + Math.floor(j / 4) * (b.bh + b.gap), w: bw, h: b.bh}));
+    const list = tab === 'Strumenti' ? toolDefs(i) : techDefs(i), bw = (inner - b.gap) / 2;
+    list.forEach((d, j) => out.push({...d, kind: 'btn', key: `k${i}${tab}${j}`, x: b.x + b.pad + (j % 2) * (bw + b.gap), y: y + Math.floor(j / 2) * (b.bh + b.gap), w: bw, h: b.bh}));
   }
   for (let k = n0; k < out.length; k++) out[k].clip = clip;
   return out;
 }
 const inCard = (i, p) => { if (!cards[i].open) return false; const b = cardBox(i); return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; };
 const cardAt = p => [1, 0].find(i => inCard(i, p));
-function openCard(i, side) { const c = cards[i]; c.open = true; c.side = side; c.x = null; c.y = null; if (tut && tut.step === 2) tutNext(); }
+function openCard(i, side) { const c = cards[i]; c.open = true; c.openT = T; c.scroll = c.scrollT = 0; c.side = side; c.x = null; c.y = null; if (tut && tut.step === 2) tutNext(); }
 
 /* ---------- disegno dei controlli ---------- */
-function hit(list, p) { return list.find(it => (it.act || it.kind === 'drag') && p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y && p.y <= it.y + it.h && (!it.clip || (p.y >= it.clip[0] && p.y <= it.clip[1]))); }
+function hit(list, p) { const it = hit0(list, p);
+  if (!it || it.kind !== 'wheel') return it;
+  const cell = wheelCell((p.x - it.x) / it.w * 2 - 1, (p.y - it.y) / it.h * 2 - 1); if (!cell) return undefined;
+  const col = wheelColor(...cell); return {...it, key: `${it.key}:${cell}`, col, act: () => it.pick(col)};
+}
+function hit0(list, p) { return list.find(it => (it.act || it.kind === 'drag') && p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y && p.y <= it.y + it.h && (!it.clip || (p.y >= it.clip[0] && p.y <= it.clip[1]))); }
 function rr(gc, x, y, w, h, r) { gc.beginPath(); gc.roundRect ? gc.roundRect(x, y, w, h, r) : gc.rect(x, y, w, h); }
 function dwellProg(key, ms) { let p = 0; for (const h of hands) if (h.dwell.key === key && !h.dwell.done) p = Math.max(p, Math.min((T - h.dwell.t) / ms, 1)); return p; }
 function drawItem(it, prog) {
@@ -724,6 +793,19 @@ function drawScrollbar(b) {   // barretta che compare solo quando c'è qualcosa 
   rr(g, x - bw / 2, ty, bw, tl, bw / 2); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
 }
 function drawItemRaw(it, prog) {
+  if (it.kind === 'wheel') {
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2, R = it.w / 2;
+    g.drawImage(wheelImg(it.w), it.x, it.y, it.w, it.h);
+    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.35)'; g.stroke();
+    for (const h of hands) {   // anello di caricamento sullo spicchio che stai guardando, con l'anteprima del colore
+      if (!h.cursor || !h.dwell.key || !h.dwell.key.startsWith(it.key + ':')) continue;
+      const cell = h.dwell.key.slice(it.key.length + 1).split(',').map(Number), p = Math.min((T - h.dwell.t) / dwMs(), 1);
+      const pr = it.w * .07, px = h.cursor.x, py = h.cursor.y - pr * 2.2;
+      g.beginPath(); g.arc(px, py, pr, 0, 7); g.fillStyle = wheelColor(...cell); g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+      if (!h.dwell.done) { g.beginPath(); g.arc(px, py, pr * 1.35, -1.571, -1.571 + p * 6.283); g.lineWidth = pr * .3; g.strokeStyle = '#c6ff00'; g.stroke(); }
+    }
+    return;
+  }
   if (it.kind === 'icon') {
     const cx = it.x + it.w / 2, cy = it.y + it.h / 2, r = it.w / 2;
     g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = it.on ? '#c6ff00' : 'rgba(11,11,15,.82)'; g.fill();
@@ -757,7 +839,12 @@ function drawItemRaw(it, prog) {
   g.fillText(tr(it.label), tx, it.y + it.h * (it.sub ? .38 : .52), tw);
   if (it.sub) { g.globalAlpha = .7; g.font = font(Math.min(it.h * .19, it.w * .12), FS, 500); g.fillText(tr(it.sub), tx, it.y + it.h * .74, tw); g.globalAlpha = 1; }
 }
-function drawCard(i) {
+function appear(t0, fn) {   // dissolvenza in entrata di 260 ms con rallentamento finale
+  const a = Math.min(1, (T - (t0 || 0)) / 260); if (a >= 1) return fn();
+  const e = 1 - (1 - a) ** 3; g.save(); g.globalAlpha = e; g.translate(0, (1 - e) * eye.height * .025); fn(); g.restore();
+}
+function drawCard(i) { appear(cards[i].openT, () => drawCardRaw(i)); }
+function drawCardRaw(i) {
   const b = cardBox(i), h = hands[i], S = h.S, list = cardItems(i), dragging = hands.some(x => x.drag && x.drag.i === i) || (mouseDrag && mouseDrag.i === i);
   g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = b.w * (dragging ? .12 : .07); g.shadowOffsetY = b.w * (dragging ? .05 : .03);
   rr(g, b.x, b.y, b.w, b.h, b.th * .35); g.fillStyle = 'rgba(14,14,20,.92)'; g.fill(); g.restore();
@@ -766,8 +853,8 @@ function drawCard(i) {
   g.beginPath(); g.arc(b.x + b.pad + b.th * .22, b.y + b.th / 2, b.th * .2, 0, 7); g.fillStyle = S.eraser ? '#ffb3c7' : S.color[1]; g.fill();
   g.lineWidth = b.th * .06; g.strokeStyle = h.ring; g.stroke();
   g.fillStyle = h.ring; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = font(b.th * .55, FT);
-  g.fillText(tr(h.name), b.x + b.pad + b.th * .55, b.y + b.th * .52, b.w * .55);
-  for (let d = 0; d < 3; d++) for (let e = 0; e < 2; e++) { g.beginPath(); g.arc(b.x + b.w * .72 + d * b.th * .16, b.y + b.th * .42 + e * b.th * .16, b.th * .035, 0, 7); g.fillStyle = 'rgba(255,255,255,.5)'; g.fill(); }
+  g.fillText(tr(h.name), b.x + b.pad + b.th * .55, b.y + b.th * .52, b.w - b.pad - b.th * 2.2);
+  for (let d = 0; d < 3; d++) for (let e = 0; e < 2; e++) { g.beginPath(); g.arc(b.x + b.w - b.th * 1.45 + d * b.th * .16, b.y + b.th * .42 + e * b.th * .16, b.th * .035, 0, 7); g.fillStyle = 'rgba(255,255,255,.5)'; g.fill(); }
   drawClose(list[0]); drawScrollbar(b);
   for (const it of list.slice(2)) drawItem(it, dwellProg(it.key, it.kind === 'tab' ? dwMs() * .7 : dwMs()));
   // spiegazione della tecnica o del cap sotto la mano
@@ -775,7 +862,7 @@ function drawCard(i) {
   if (tab !== 'Colori') {
     const hov = hands.map(x => x.cursor && list.find(it => it.desc && x.dwell.key === it.key)).find(Boolean);
     const txt = hov ? hov.desc : tab === 'Tecniche' ? 'Tieni la mano su una tecnica per accenderla o spegnerla.' : null;
-    if (txt) { g.fillStyle = 'rgba(255,255,255,.75)'; g.font = font(b.bh * .26, FS, 500); g.textAlign = 'left'; wrap(tr(txt), b.x + b.pad, b.y + b.h - b.pad - b.bh * .75, b.w - b.pad * 2, b.bh * .32); }
+    if (txt) { g.fillStyle = 'rgba(255,255,255,.75)'; g.font = font(b.bh * .26, FS, 500); g.textAlign = 'left'; wrap(tr(txt), b.x + b.pad, b.y + b.h - b.desc + b.bh * .1, b.w - b.pad * 2, b.bh * .3); }
   }
 }
 function wrap(t, x, y, w, lh) {
@@ -784,15 +871,14 @@ function wrap(t, x, y, w, lh) {
   g.fillText(line, x, yy);
 }
 function drawTabs() {
-  const ew = eye.width, eh = eye.height, tw = eh * .05, th = eh * .36, inset = ew * .04;
+  const ew = eye.width, eh = eye.height, tw = eh * .055, th = eh * .26;
   if (cards[0].open && cards[1].open) return;
   ['L', 'R'].forEach(side => {
-    const x = side === 'L' ? inset : ew - inset - tw, prog = dwellProg('open' + side, 350);
-    rr(g, x, eh / 2 - th / 2, tw, th, tw / 2);
-    g.fillStyle = prog ? `rgba(198,255,0,${.4 + prog * .5})` : 'rgba(11,11,15,.8)'; g.fill();
-    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.45)'; g.stroke();
+    const x = side === 'L' ? 0 : ew - tw, prog = dwellProg('open' + side, 350);
+    rr(g, x - (side === 'L' ? 12 : 0), eh / 2 - th / 2, tw + 12, th, tw * .5);
+    g.fillStyle = prog ? `rgba(198,255,0,${.4 + prog * .5})` : 'rgba(11,11,15,.72)'; g.fill();
     g.save(); g.translate(x + tw / 2, eh / 2); g.rotate(side === 'L' ? -Math.PI / 2 : Math.PI / 2);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(eh * .026, FB);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(tw * .55, FB);
     g.fillText('Menu', 0, 0); g.restore();
   });
 }
@@ -922,8 +1008,8 @@ cv.addEventListener('pointerdown', e => {
   const tI = i === undefined && hit(tutItems(), p); if (tI) { tI.act(); return; }
   if (i !== undefined) { const it = hit(cardItems(i), p);
     if (it && it.kind === 'drag') mouseDrag = {i, ox: p.x - cards[i].x, oy: p.y - cards[i].y}; else if (it) it.act(); return; }
-  if (p.x < ew * .04 + eye.height * .06 && !cards[0].open) { openCard(0, 'L'); return; }
-  if (p.x > ew - ew * .04 - eye.height * .06 && !cards[1].open) { openCard(1, 'R'); return; }
+  if (p.x < eye.height * .07 && !cards[0].open) { openCard(0, 'L'); return; }
+  if (p.x > ew - eye.height * .07 && !cards[1].open) { openCard(1, 'R'); return; }
   touch = p; touch.first = true;
 });
 cv.addEventListener('pointermove', e => {
@@ -933,7 +1019,7 @@ cv.addEventListener('pointermove', e => {
 });
 cv.addEventListener('wheel', e => {
   if (!running) return; const p = eyePoint(e), i = cardAt(p);
-  if (inSheet(p)) sheetScroll += e.deltaY; else if (i !== undefined) cards[i].scroll = (cards[i].scroll || 0) + e.deltaY; else return;
+  if (inSheet(p)) sheetScrollT += e.deltaY; else if (i !== undefined) cards[i].scrollT = (cards[i].scrollT || 0) + e.deltaY; else return;
   e.preventDefault();
 }, {passive: false});
 const endPointer = () => { touch = null; mouseDrag = null; };
@@ -945,9 +1031,10 @@ addEventListener('pointerup', endPointer); addEventListener('pointercancel', end
 function loop(now) {
   if (!running) return;
   T = now;
+  updateFov();
   trackHand(now);
   if (phase === 'calib') { drawVideo(g); drawWorld(g); drawCalib(now); present(); return; }
-  const ew = eye.width, eh = eye.height, edge = ew * .12, tItems = topItems(), sprayAt = [], tutI = tutItems();
+  const ew = eye.width, eh = eye.height, edge = ew * .08, tItems = topItems(), sprayAt = [], tutI = tutItems();
 
   hands.forEach((h, k) => {
     const c = h.cursor;
@@ -957,7 +1044,7 @@ function loop(now) {
     if (h.scrollG && !h.drag) {   // il menu sotto la mano segue il movimento, come col dito sullo schermo
       if (!h.scr) { const ci = cardAt(c); h.scr = {t: inSheet(c) ? 'sheet' : ci !== undefined ? ci : null, y: h.kn.y}; }
       const dy = (h.kn.y - h.scr.y) * 1.5; h.scr.y = h.kn.y;
-      if (h.scr.t === 'sheet') sheetScroll -= dy; else if (h.scr.t !== null) cards[h.scr.t].scroll = (cards[h.scr.t].scroll || 0) - dy;
+      if (h.scr.t === 'sheet') sheetScrollT -= dy; else if (h.scr.t !== null) cards[h.scr.t].scrollT = (cards[h.scr.t].scrollT || 0) - dy;
       noDwell(h); h.lastW = null; return;
     }
     h.scr = null;
@@ -988,6 +1075,8 @@ function loop(now) {
     else if (tut.step === 1 && sprayAt.some(s => s[2])) { if (++tut.n >= 40) tutNext(); }
   }
   growDrips();
+  sheetScroll += (sheetScrollT - sheetScroll) * .22;
+  for (const cd of cards) cd.scroll = (cd.scroll || 0) + ((cd.scrollT || 0) - (cd.scroll || 0)) * .22;
 
   drawVideo(g); drawWorld(g);
   drawTop(); drawTabs(); drawTut();
