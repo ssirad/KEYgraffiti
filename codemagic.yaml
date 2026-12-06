@@ -18,10 +18,25 @@ workflows:
         script: |
           mkdir -p www
           cp -R index.html manifest.webmanifest sw.js icons fonts www/
+      - name: Download hand tracking files (so the app works without internet)
+        script: |
+          MP=www/vendor/mediapipe
+          CDN=https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14
+          mkdir -p $MP/wasm
+          # saved as .js so Android serves it with the right type
+          curl -fsSL $CDN/vision_bundle.mjs -o $MP/vision_bundle.js
+          for f in vision_wasm_internal.js vision_wasm_internal.wasm vision_wasm_nosimd_internal.js vision_wasm_nosimd_internal.wasm; do
+            curl -fsSL $CDN/wasm/$f -o $MP/wasm/$f
+          done
+          curl -fsSL https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task -o $MP/hand_landmarker.task
+          ls -la $MP $MP/wasm
       - name: Install Capacitor
         script: |
           npm init -y > /dev/null
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          # plugins: save/share photos and videos, vibration
+          npm install @capacitor/filesystem@6 @capacitor/share@6 @capacitor/haptics@6
+          npm install --save-dev @capacitor/assets@3
       - name: Create the Android project
         script: |
           npx cap init KEYgraffiti com.keygraffiti.app --web-dir www
@@ -30,6 +45,12 @@ workflows:
           perl -0pi -e 's|(<uses-permission android:name="android.permission.INTERNET" />)|$1\n    <uses-permission android:name="android.permission.CAMERA" />|' android/app/src/main/AndroidManifest.xml
           grep -q "permission.CAMERA" android/app/src/main/AndroidManifest.xml
           npx cap sync android
+      - name: App icon (the K from the assets folder)
+        script: |
+          npx @capacitor/assets generate --android --assetPath assets \
+            --iconBackgroundColor '#0b0b0f' --iconBackgroundColorDark '#0b0b0f' \
+            --splashBackgroundColor '#0b0b0f' --splashBackgroundColorDark '#0b0b0f' \
+            || echo "Icon generation failed: the APK will use the default icon"
       - name: Build the APK
         script: |
           cd android

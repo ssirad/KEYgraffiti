@@ -132,10 +132,10 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
    ================================================================ */
 const store = {get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
-const G = Object.assign({mirror: false, dwell: 'Normale', pinch: 'Media', hints: true, fist: true, two: true, quick: true, lang: 'it', expert: false, text: 'Normale', vtrack: true},
+const G = Object.assign({mirror: false, dwell: 'Normale', pinch: 'Media', hints: true, fist: true, two: true, quick: true, lang: 'it', expert: false, text: 'Normale', vtrack: true, vibe: true},
   store.get('graffiti-settings', {}));
 G.mirror = false;
-const saveG = () => store.set('graffiti-settings', {dwell: G.dwell, pinch: G.pinch, hints: G.hints, fist: G.fist, two: G.two, quick: G.quick, lang: G.lang, expert: G.expert, text: G.text, vtrack: G.vtrack});
+const saveG = () => store.set('graffiti-settings', {dwell: G.dwell, pinch: G.pinch, hints: G.hints, fist: G.fist, two: G.two, quick: G.quick, lang: G.lang, expert: G.expert, text: G.text, vtrack: G.vtrack, vibe: G.vibe});
 let profile = store.get('graffiti-profile', null);
 
 const EN = {
@@ -154,7 +154,11 @@ const EN = {
   'Blu': 'Blue', 'Viola': 'Purple', 'Rosa': 'Pink', 'Marrone': 'Brown', 'Argento': 'Silver', 'Bianco': 'White', 'Nero': 'Black',
   'Medio': 'Medium', 'Calligrafia': 'Calligraphy', 'Leggera': 'Light', 'Media': 'Medium', 'Forte': 'Strong',
   'Gomma': 'Eraser', 'Colature': 'Drips', 'Annulla': 'Undo', 'Foto': 'Photo', 'Cancella': 'Clear', 'Ricentra': 'Recenter',
-  'Ricalibra': 'Recalibrate', 'Specchia': 'Mirror', 'Suggerimenti': 'Hints', 'Pugno = gomma': 'Fist = eraser', 'Segui telecamera': 'Follow camera',
+  'Ricalibra': 'Recalibrate', 'Specchia': 'Mirror', 'Suggerimenti': 'Hints', 'Pugno = gomma': 'Fist = eraser', 'Altro': 'Other', 'Vibrazione': 'Vibration', 'Registra': 'Record', 'Stop': 'Stop',
+  'salva il video': 'save the video', 'video': 'video', 'Registrazione avviata': 'Recording started', 'Video salvato': 'Video saved',
+  'Registrazione non disponibile': 'Recording not available', 'Salvataggio non riuscito': 'Could not save', 'Salva o condividi': 'Save or share',
+  'Tocca "Cerchio colori" e tieni la mano ferma su uno spicchio per scegliere un colore': 'Tap "Color wheel" and hold your hand still on a slice to pick a color',
+  'Tocca il mignolo con il pollice e muovi la mano su e giù sopra la scheda per scorrere': 'Touch your pinky with your thumb and move your hand up and down over the card to scroll', 'Segui telecamera': 'Follow camera',
   'Due mani': 'Two hands', 'Barra rapida': 'Quick bar', 'Menu principale': 'Main menu',
   'Distanza': 'Distance', 'Fade': 'Fade', 'Outline': 'Outline', 'Ombra': 'Shadow', '3D': '3D', 'Brillantino': 'Glint', 'Spolvero': 'Dusting',
   'cap': 'cap', 'pressione': 'pressure', 'attiva': 'on', 'spenta': 'off', 'attive': 'on', 'spente': 'off', 'passi': 'steps',
@@ -165,7 +169,7 @@ const EN = {
   'scegli altri colori': 'pick more colors', 'torna alla griglia': 'back to the grid', 'Misura gomma': 'Eraser size', 'Piccola': 'Small', 'Enorme': 'Huge', 'Lenta': 'Slow', 'Bassa': 'Low', 'Alta': 'High',
   'Colori': 'Colors', 'Strumenti': 'Tools', 'Tecniche': 'Techniques', 'Recenti': 'Recent', 'Più usati': 'Most used', 'Impostazioni': 'Settings',
   'Musica': 'Music', 'Lingua e modalità': 'Language and mode', 'Velocità di selezione': 'Selection speed', 'Sensibilità del pizzico': 'Pinch sensitivity',
-  'Funzioni': 'Features', 'Generali': 'General', 'Colore 1': 'Color 1', 'Colore 2': 'Color 2', 'principale': 'main', 'outline, ombra, fade': 'outline, shadow, fade',
+  'Funzioni': 'Features', 'Generali': 'General', 'Colore 1': 'Color 1', 'Colore 2': 'Color 2', 'principale': 'main', 'fade, outline, 3D': 'fade, outline, 3D',
   'Non collegato · per ora è spento': 'Not connected · off for now',
   'Presto potrai ascoltare la tua musica mentre dipingi.': 'Soon you will be able to listen to your music while you paint.',
   'Collega Spotify': 'Connect Spotify', 'presto disponibile': 'coming soon', 'Spotify non è ancora attivo': 'Spotify is not active yet',
@@ -274,6 +278,10 @@ const TECH = [
   ['glint', 'Brillantino', 'Ogni pizzico mette una stellina di luce: i riflessi finali dei writer.'],
   ['dust', 'Spolvero', 'Spruzzo leggero e largo per sfumature e ombreggiature.']];
 const dwMs = () => DWELL[G.dwell];
+const MP_LOCAL = new URL('vendor/mediapipe/', location.href).href, MP_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/';
+const MP_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+let mpBase = MP_CDN, camScale = Math.max(.6, Math.min(1.6, store.get('keygraffiti-camscale', 1))), camSaved = 0;
+const camTanH = (vw, vh) => Math.tan(CAM_DIAG / 2 * Math.PI / 180) * camScale * vw / Math.hypot(vw, vh);
 const DEG = 10, HOME_YAW = 180, CAM_DIAG = 76;   // CAM_DIAG: angolo di visuale (diagonale) tipico della fotocamera di un telefono
 let FOV = 60;   // gradi mostrati in orizzontale sullo schermo: si ricalcola dalla fotocamera
 const world = document.createElement('canvas'); world.width = 360 * DEG; world.height = 150 * DEG;
@@ -332,7 +340,7 @@ function visualTrack() {
     for (let y = Math.max(0, Math.floor((y0 - my) * H)); y < Math.min(H, Math.ceil((y1 + my) * H)); y++)
       for (let x = Math.max(0, Math.floor((x0 - mx) * W)); x < Math.min(W, Math.ceil((x1 + mx) * W)); x++) mask[y * W + x] = 1;
   }
-  const camH = 2 * Math.atan(Math.tan(CAM_DIAG / 2 * Math.PI / 180) * vw / Math.hypot(vw, vh)) * 180 / Math.PI, ppd = W / camH;
+  const camH = 2 * Math.atan(camTanH(vw, vh)) * 180 / Math.PI, ppd = W / camH;
   const c = Math.cos(roll), sn = Math.sin(roll), mir = G.mirror ? -1 : 1;
   if (VT.prev) {
     // dove dovrebbe trovarsi l'immagine secondo il giroscopio: si cerca lì intorno
@@ -356,7 +364,13 @@ function visualTrack() {
       if (bi >= 0 && cnt > N * N * .6 && sum / cnt > 3 && best < sum / cnt * .6 && Math.abs(bx) < R && Math.abs(by) < R) {
         const sub = (a, b0, b) => { const den = a - 2 * b0 + b; return isFinite(den) && den > 0 ? (a - b) / (2 * den) : 0; };
         const fx = sub(E[bi - 1], best, E[bi + 1]), fy = sub(E[bi - N], best, E[bi + N]);
-        const dxs = (cxp + bx + fx) * mir, dys = cyp + by + fy;   // spostamento dell'immagine sullo schermo
+        const mvx = cxp + bx + fx, mvy = cyp + by + fy, pp = px * px + py * py;
+        if (pp > 4) {   // il telefono sta girando: confronto quanto dice il giroscopio con quanto si è mosso davvero l'immagine
+          const ratio = (mvx * px + mvy * py) / pp;
+          if (ratio > .6 && ratio < 1.6) { camScale = Math.max(.6, Math.min(1.6, camScale / (1 + (ratio - 1) * .04)));
+            if (T - camSaved > 3000) { camSaved = T; store.set('keygraffiti-camscale', camScale); } }
+        }
+        const dxs = mvx * mir, dys = mvy;   // spostamento dell'immagine sullo schermo
         const lxm = dxs * c + dys * sn, lym = -dxs * sn + dys * c;
         const ry = -lxm / ppd - (yaw - VT.yaw), rp = lym / ppd - (pitch - VT.pitch);   // quello che il giroscopio non ha visto
         if (Math.abs(ry) < 8 && Math.abs(rp) < 8) { vOff.x += ry * .85; vOff.y = Math.max(-45 - pitch, Math.min(45 - pitch, vOff.y + rp * .85)); }
@@ -368,7 +382,7 @@ function visualTrack() {
 function updateFov() {   // quanti gradi di mondo entrano nello schermo, in base a fotocamera e ritaglio del video
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
   const ew = eye.width, eh = eye.height, sc = Math.max(ew / vw, eh / vh);
-  const tanH = Math.tan(CAM_DIAG / 2 * Math.PI / 180) * vw / Math.hypot(vw, vh);
+  const tanH = camTanH(vw, vh);
   FOV = 2 * Math.atan(tanH * ew / (vw * sc)) * 180 / Math.PI;
 }
 
@@ -396,10 +410,14 @@ async function start(isVR, withTutorial) {
   if (!landmarker) {
     msg.textContent = tr('Carico il riconoscimento delle mani…');
     try {
-      vision = vision || await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
-      const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      // prima i file dentro l'app (vendor/mediapipe, li mette Codemagic), se mancano li scarico da internet
+      if (!vision) {
+        try { vision = await import(MP_LOCAL + 'vision_bundle.js'); mpBase = MP_LOCAL; }
+        catch (e) { vision = await import(MP_CDN + 'vision_bundle.mjs'); mpBase = MP_CDN; }
+      }
+      const files = await vision.FilesetResolver.forVisionTasks(mpBase + 'wasm');
       landmarker = await vision.HandLandmarker.createFromOptions(files, {
-        baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU'},
+        baseOptions: {modelAssetPath: mpBase === MP_LOCAL ? MP_LOCAL + 'hand_landmarker.task' : MP_MODEL, delegate: 'GPU'},
         runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .5, minTrackingConfidence: .5});
     } catch (e) { landmarker = null; say('Mani non disponibili: usa il dito o il mouse'); }
   }
@@ -410,6 +428,7 @@ async function start(isVR, withTutorial) {
   if (!running) { running = true; requestAnimationFrame(loop); }
 }
 function goHome() {
+  if (rec) rec.mr.stop();
   running = false; sheet = null;
   try { document.exitFullscreen?.(); } catch (e) {}
   try { video.srcObject?.getTracks().forEach(t => t.stop()); } catch (e) {}
@@ -454,9 +473,30 @@ function drawVideo(gc) {
 }
 
 /* ---------- bombolette, gomma, tecniche ---------- */
-function saveUndo() {
-  const c = document.createElement('canvas'); c.width = world.width; c.height = world.height;
-  c.getContext('2d').drawImage(world, 0, 0); undo.push(c); if (undo.length > 4) undo.shift();
+// "base" è il muro com'era prima del tratto in corso. Alla fine del tratto si salva solo il rettangolo cambiato.
+const base = document.createElement('canvas'); base.width = world.width; base.height = world.height;
+const bg = base.getContext('2d'); let dirty = null, inStroke = false;
+function markDirty(x0, y0, x1, y1) {
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(world.width, Math.ceil(x1)); y1 = Math.min(world.height, Math.ceil(y1));
+  if (x1 <= x0 || y1 <= y0) return;
+  dirty = dirty ? [Math.min(dirty[0], x0), Math.min(dirty[1], y0), Math.max(dirty[2], x1), Math.max(dirty[3], y1)] : [x0, y0, x1, y1];
+}
+function syncBase() {   // copia nella base quello che è cambiato fuori da un tratto (es. colature)
+  if (!dirty) return; const [x0, y0, x1, y1] = dirty;
+  bg.clearRect(x0, y0, x1 - x0, y1 - y0); bg.drawImage(world, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); dirty = null;
+}
+function saveUndo() { syncBase(); inStroke = true; }
+function endUndo() {
+  if (!inStroke) return; inStroke = false; if (!dirty) return;
+  const [x0, y0, x1, y1] = dirty, w = x1 - x0, h = y1 - y0, c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(base, x0, y0, w, h, 0, 0, w, h);
+  undo.push({x: x0, y: y0, c}); if (undo.length > 15) undo.shift();
+  syncBase();
+}
+function doUndo() {
+  endUndo(); syncBase(); const u = undo.pop(); if (!u) { say('Niente da annullare'); return; }
+  for (const gc of [wg, bg]) { gc.clearRect(u.x, u.y, u.c.width, u.c.height); gc.drawImage(u.c, u.x, u.y); }
+  say('Annullato');
 }
 const seams = (x, R) => { const W = world.width, o = [0]; if (x < R * 3) o.push(W); if (x > W - R * 3) o.push(-W); return o; };
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -491,6 +531,7 @@ function erase(S, p, prev) {
   const R = eraserDeg(S) * DEG, near = prev && Math.abs(prev.x - p.x) < world.width / 2 && Math.hypot(prev.x - p.x, prev.y - p.y) < Math.max(R * 12, 40 * DEG);
   wg.save(); wg.globalCompositeOperation = 'destination-out'; wg.lineCap = 'round'; wg.lineWidth = R * 2; wg.strokeStyle = '#000'; wg.fillStyle = '#000';
   for (const o of seams(p.x, R)) { wg.beginPath();
+    markDirty(Math.min(p.x, near ? prev.x : p.x) + o - R - 2, Math.min(p.y, near ? prev.y : p.y) - R - 2, Math.max(p.x, near ? prev.x : p.x) + o + R + 2, Math.max(p.y, near ? prev.y : p.y) + R + 2);
     if (near) { wg.moveTo(prev.x + o, prev.y); wg.lineTo(p.x + o, p.y); wg.stroke(); } else { wg.arc(p.x + o, p.y, R, 0, 7); wg.fill(); } }
   wg.restore();
   drips = drips.filter(d => Math.hypot(d.x - p.x, d.y + d.len - p.y) > R);
@@ -498,7 +539,7 @@ function erase(S, p, prev) {
 function glint(p, R) {   // stellina di luce
   const s = Math.max(R * 1.4, 1.6 * DEG);
   for (const o of seams(p.x, s)) {
-    const x = p.x + o, y = p.y;
+    const x = p.x + o, y = p.y; markDirty(x - s - 2, y - s - 2, x + s + 2, y + s + 2);
     const gr = wg.createRadialGradient(x, y, 0, x, y, s * .5); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     wg.fillStyle = gr; wg.beginPath(); wg.arc(x, y, s * .5, 0, 7); wg.fill();
     wg.fillStyle = '#fff';
@@ -530,6 +571,7 @@ function spray(px, py, src, fist, first) {
       nk = Math.max(1, d / (R * .8)) / k; } }
   for (const q of pts) {
     const offs = seams(q.x, R * 1.6);
+    for (const o of offs) markDirty(q.x + o - R * 3, q.y - R * 3, q.x + o + R * 3, q.y + R * 3);
     const n = Math.max(6, nk * Math.round((S.dust ? 18 : 55 + 35 * soft) * k * Math.sqrt(R / (2.2 * DEG)) + 15));
     wg.fillStyle = col;
     for (let i = 0; i < n; i++) {
@@ -560,7 +602,7 @@ function spray(px, py, src, fist, first) {
 }
 function growDrips() {
   for (const d of drips) { const w = d.w * (1 - .6 * d.len / d.max);
-    wg.fillStyle = d.c; wg.globalAlpha = .55; wg.beginPath(); wg.arc(d.x, d.y + d.len, w / 2, 0, 7); wg.fill(); d.len += .35; }
+    wg.fillStyle = d.c; wg.globalAlpha = .55; wg.beginPath(); wg.arc(d.x, d.y + d.len, w / 2, 0, 7); wg.fill(); markDirty(d.x - w, d.y + d.len - w, d.x + w, d.y + d.len + w); d.len += .35; }
   wg.globalAlpha = 1; drips = drips.filter(d => d.len < d.max);
 }
 function photo() {
@@ -568,8 +610,49 @@ function photo() {
   const gc = c.getContext('2d'); drawVideo(gc); drawWorld(gc);
   gc.font = font(c.height * .06, FT); gc.fillStyle = '#fff'; gc.textAlign = 'right'; gc.shadowColor = '#000'; gc.shadowBlur = 8;
   gc.fillText(profile && !profile.guest ? profile.tag : 'KEYgraffiti', c.width * .97, c.height * .95);   // firma sulla foto
-  const a = document.createElement('a'); a.download = 'graffiti-' + Date.now() + '.png'; a.href = c.toDataURL('image/png'); a.click();
-  say('Foto salvata');
+  c.toBlob(b => saveMedia(b, 'keygraffiti-' + Date.now() + '.png', 'Foto salvata'), 'image/png');
+}
+// Nell'APK: scrive il file e apre il menu Condividi (da lì: Galleria, Google Foto, Drive, WhatsApp...).
+// Nel browser: menu Condividi del telefono se c'è, altrimenti scarica il file.
+async function saveMedia(blob, name, okMsg) {
+  const C = window.Capacitor;
+  if (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.Filesystem && C.Plugins.Share) {
+    try {
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+      const {uri} = await C.Plugins.Filesystem.writeFile({path: name, data, directory: 'CACHE'});
+      say(okMsg); await C.Plugins.Share.share({title: 'KEYgraffiti', files: [uri], dialogTitle: tr('Salva o condividi')});
+    } catch (e) { if (!/cancel/i.test(String(e && e.message))) say('Salvataggio non riuscito'); }
+    return;
+  }
+  try {
+    const file = new File([blob], name, {type: blob.type});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], title: 'KEYgraffiti'}); say(okMsg); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.download = name; a.href = URL.createObjectURL(blob); a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); say(okMsg);
+}
+
+/* ---------- registrazione video dello schermo ---------- */
+let rec = null;
+function toggleRec() {
+  if (rec) { rec.mr.stop(); return; }
+  if (!cv.captureStream || typeof MediaRecorder === 'undefined') { say('Registrazione non disponibile'); return; }
+  const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  let mr; try { mr = new MediaRecorder(cv.captureStream(30), type ? {mimeType: type, videoBitsPerSecond: 6e6} : {}); } catch (e) { say('Registrazione non disponibile'); return; }
+  const chunks = [];
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = () => { const t = mr.mimeType || type || 'video/webm'; rec = null;
+    saveMedia(new Blob(chunks, {type: t}), 'keygraffiti-' + Date.now() + (t.includes('mp4') ? '.mp4' : '.webm'), 'Video salvato'); };
+  mr.start(1000); rec = {mr, t: performance.now()}; say('Registrazione avviata');
+}
+function drawRec() {   // pallino rosso e tempo, in alto al centro
+  if (!rec) return;
+  const ew = eye.width, eh = eye.height, L = topLayout(), sec = Math.floor((performance.now() - rec.t) / 1000);
+  const txt = `REC ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, y = L.y + L.h + eh * .05;
+  g.font = font(eh * .032, FB); const w = g.measureText(txt).width + eh * .09;
+  rr(g, ew / 2 - w / 2, y - eh * .03, w, eh * .06, eh * .03); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill();
+  g.globalAlpha = .55 + .45 * Math.sin(performance.now() / 250); g.beginPath(); g.arc(ew / 2 - w / 2 + eh * .035, y, eh * .012, 0, 7); g.fillStyle = '#ff2d2d'; g.fill(); g.globalAlpha = 1;
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(txt, ew / 2 - w / 2 + eh * .06, y);
 }
 
 /* ---------- comandi ---------- */
@@ -597,9 +680,10 @@ function toolDefs(i) {
     {label: 'Misura gomma', sub: S.esize || 'Media', fn: () => { const k = Object.keys(ERASER); S.esize = k[(k.indexOf(S.esize || 'Media') + 1) % k.length]; say(`${who}: ${tr('Misura gomma')} ${tr(S.esize)}`); }},
     ...Object.keys(PRESS).map(k => ({label: k, sub: 'pressione', on: S.press === k, fn: () => { S.press = k; say(`${who}: ${tr('pressione')} ${tr(k)}`); }})),
     {label: 'Colature', sub: S.drips ? 'attive' : 'spente', on: S.drips, fn: () => { S.drips = !S.drips; say(`${who}: ${tr('Colature')} ${tr(S.drips ? 'attive' : 'spente')}`); }},
-    {label: 'Annulla', sub: undo.length + ' ' + tr('passi'), fn: () => { const u = undo.pop(); if (u) { wg.clearRect(0, 0, world.width, world.height); wg.drawImage(u, 0, 0); say('Annullato'); } else say('Niente da annullare'); }},
+    {label: 'Annulla', sub: undo.length + ' ' + tr('passi'), fn: doUndo},
     {label: 'Foto', sub: 'salva', fn: photo},
-    {label: 'Cancella', sub: 'tutto il muro', danger: true, fn: () => { saveUndo(); wg.clearRect(0, 0, world.width, world.height); drips = []; say('Muro pulito'); }}];
+    {label: rec ? 'Stop' : 'Registra', sub: rec ? 'salva il video' : 'video', on: !!rec, fn: toggleRec},
+    {label: 'Cancella', sub: 'tutto il muro', danger: true, fn: () => { saveUndo(); wg.clearRect(0, 0, world.width, world.height); markDirty(0, 0, world.width, world.height); endUndo(); drips = []; say('Muro pulito'); }}];
   return defs.map(d => ({...d, act: () => { S.usage[d.label] = (S.usage[d.label] || 0) + 1; d.fn(); }}));
 }
 function techDefs(i) {
@@ -622,8 +706,11 @@ function favTools(i) {
 /* ---------- tutorial interattivo ---------- */
 const TUT = ['Unisci pollice e indice e spruzza sul muro', 'Chiudi il pugno e passa sopra la vernice per cancellare',
   'Porta una mano al bordo dello schermo e aspetta: si apre la tua scheda', 'Tieni la mano ferma su un colore per sceglierlo',
-  'Apri la scheda Tecniche e accendi una tecnica', 'Ora sei pronto. Buon divertimento!'];
-const tutSteps = () => TUT.map((t, i) => i).filter(i => !(i === 1 && !G.fist) && !(i === 4 && !G.expert));
+  'Apri la scheda Tecniche e accendi una tecnica', 'Ora sei pronto. Buon divertimento!',
+  'Tocca "Cerchio colori" e tieni la mano ferma su uno spicchio per scegliere un colore',
+  'Tocca il mignolo con il pollice e muovi la mano su e giù sopra la scheda per scorrere'];
+const TUT_ORDER = [0, 1, 2, 3, 6, 7, 4, 5];   // il 5 è la fine
+const tutSteps = () => TUT_ORDER.filter(i => !(i === 1 && !G.fist) && !(i === 4 && !G.expert));
 function tutNext() {
   if (!tut) return;
   const steps = tutSteps(), pos = steps.indexOf(tut.step);
@@ -664,6 +751,7 @@ function settingsSections() {
     ['Velocità di selezione', opt('Velocità di selezione', DWELL, 'dwell', 'selezione')],
     ['Sensibilità del pizzico', opt('Sensibilità del pizzico', PINCH, 'pinch', 'pizzico')],
     ['Dimensione del testo', opt('Dimensione del testo', TEXT, 'text', 'testo')],
+    ['Altro', [tog('Vibrazione', 'vibe', () => buzz())]],
     ['Funzioni', [tog('Pugno = gomma', 'fist'), tog('Due mani', 'two', () => { hands[1].cursor = null; cards[1].open = false; }), tog('Barra rapida', 'quick'), tog('Suggerimenti', 'hints'), tog('Segui telecamera', 'vtrack', () => { VT.prev = null; vOff.x = vOff.y = 0; })]],
     ['Generali', [
       {label: 'Specchia', sub: G.mirror ? 'sì' : 'no', on: G.mirror, act: () => { G.mirror = !G.mirror; for (const h of hands) h.cursor = null; }},
@@ -798,7 +886,7 @@ function cardItems(i) {
   const tab = tabs[card.tab];
   if (tab === 'Colori') {
     if (G.expert) {   // Colore 1 e Colore 2 uno sotto l'altro, larghi quanto la scheda
-      [1, 2].forEach(t => { out.push({kind: 'btn', key: `k${i}tg${t}`, label: t === 1 ? 'Colore 1' : 'Colore 2', sub: t === 1 ? 'principale' : 'outline, ombra, fade',
+      [1, 2].forEach(t => { out.push({kind: 'btn', key: `k${i}tg${t}`, label: t === 1 ? 'Colore 1' : 'Colore 2', sub: t === 1 ? 'principale' : 'fade, outline, 3D',
         swatch: (t === 1 ? S.color : S.color2)[1], on: S.target === t, x: b.x + b.pad, y, w: inner, h: b.bh, act: () => { S.target = t; }}); y += b.bh + b.gap; });
       y += b.gap;
     }
@@ -807,7 +895,7 @@ function cardItems(i) {
       swatch: cur[1], on: false, x: b.x + b.pad, y, w: inner, h: b.bh, act: () => { card.wheel = !card.wheel; card.scrollT = 0; }});
     y += b.bh + b.gap * 2;
     if (card.wheel) out.push({kind: 'wheel', key: `k${i}w`, x: b.x + b.pad, y, w: inner, h: inner, cur: cur[1], act: () => {},
-      pick: col => pickColor(i, [col.toUpperCase(), col])});
+      pick: col => { pickColor(i, [col.toUpperCase(), col]); if (tut && tut.step === 6) tutNext(); }});
     else COLORS.forEach((c, j) => out.push({kind: 'color', key: `k${i}c${j}`, x: b.x + b.pad + (j % 3) * b.cell, y: y + Math.floor(j / 3) * b.cell, w: b.cell, h: b.cell,
       c: c[1], on: cur === c && !S.eraser, act: () => pickColor(i, c)}));
   } else {
@@ -1034,9 +1122,14 @@ function drawCalib(now) {
   g.fillText(tr('Mani aperte e ben in vista davanti alla fotocamera'), cx, eh * .46, ew * .9);
   g.fillText(tr(vr ? 'Tocca lo schermo per saltare' : 'Clicca per saltare'), cx, eh * .93, ew * .9); g.globalAlpha = 1;
 }
+function buzz() {
+  if (!G.vibe) return;
+  try { const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+    if (H) H.impact({style: 'LIGHT'}); else if (navigator.vibrate) navigator.vibrate(18); } catch (e) {}
+}
 function dwellOn(h, key, ms, fn) {
   if (h.dwell.key !== key) h.dwell = {key, t: T, done: false};
-  else if (!h.dwell.done && T - h.dwell.t > ms) { h.dwell.done = true; fn(); }
+  else if (!h.dwell.done && T - h.dwell.t > ms) { h.dwell.done = true; buzz(); fn(); }
 }
 const noDwell = h => h.dwell = {key: null, t: 0, done: false};
 
@@ -1070,6 +1163,7 @@ cv.addEventListener('pointermove', e => {
 });
 cv.addEventListener('wheel', e => {
   if (!running) return; const p = eyePoint(e), i = cardAt(p);
+  if (tut && tut.step === 7 && (inSheet(p) || i !== undefined)) tutNext();
   if (inSheet(p)) sheetScrollT += e.deltaY; else if (i !== undefined) cards[i].scrollT = (cards[i].scrollT || 0) + e.deltaY; else return;
   e.preventDefault();
 }, {passive: false});
@@ -1096,6 +1190,7 @@ function loop(now) {
     if (h.scrollG && !h.drag) {   // il menu sotto la mano segue il movimento, come col dito sullo schermo
       if (!h.scr) { const ci = cardAt(c); h.scr = {t: inSheet(c) ? 'sheet' : ci !== undefined ? ci : null, y: h.kn.y}; }
       const dy = (h.kn.y - h.scr.y) * 1.5; h.scr.y = h.kn.y;
+      if (tut && tut.step === 7 && h.scr.t !== null && (tut.n += Math.abs(dy)) > eye.height * .12) tutNext();
       if (h.scr.t === 'sheet') sheetScrollT -= dy; else if (h.scr.t !== null) cards[h.scr.t].scrollT = (cards[h.scr.t].scrollT || 0) - dy;
       noDwell(h); h.lastW = null; return;
     }
@@ -1120,6 +1215,7 @@ function loop(now) {
   });
   if (touch) { sprayAt.push([touch, touchSrc, false, !!touch.first]); touch.first = false; } else touchSrc.lastW = null;
   if (sprayAt.length && !wasSpraying) saveUndo();
+  if (!sprayAt.length && wasSpraying) endUndo();
   wasSpraying = sprayAt.length > 0;
   for (const [c, src, fist, first] of sprayAt) spray(c.x, c.y, src, fist, first);
   if (tut) {   // avanzamento del tutorial con i gesti
@@ -1133,7 +1229,7 @@ function loop(now) {
   drawVideo(g); drawWorld(g);
   drawTop(); drawTabs(); drawTut();
   for (const i of [0, 1]) if (cards[i].open) drawCard(i);
-  drawSheet();
+  drawSheet(); drawRec();
 
   hands.forEach(h => {
     if (!h.cursor) { h.disp = null; return; }
