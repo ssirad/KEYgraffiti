@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/sedgwick-ave-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/permanent-marker.woff2" as="font" type="font/woff2" crossorigin>
+<title>KEYgraffiti</title>
+<style>
+@font-face{font-family:"Sedgwick Ave Display";src:url(fonts/sedgwick-ave-display.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Permanent Marker";src:url(fonts/permanent-marker.woff2) format("woff2");font-display:swap}
+/* KEYgraffiti — app per writer.
+   Schermate: login (profilo sul telefono) → home → riconoscimento mani → muro.
+   Font: Sedgwick Ave Display (titoli, stile tag) + Permanent Marker (pulsanti). */
+:root{--bg:#0b0b0f;--ink:#fff;--lime:#c6ff00;--pink:#ff2bd6;--cyan:#00c7ff;--red:#ff2d2d;
+ --ft:"Sedgwick Ave Display","Permanent Marker",cursive;--fb:"Permanent Marker",system-ui,sans-serif;--fs:system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--fs);overflow:hidden;touch-action:manipulation}
+#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- schermate ---------- */
+.screen{position:fixed;inset:0;display:none;overflow-y:auto;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));
+ background:
+  radial-gradient(circle at 8% 12%,rgba(255,43,214,.55) 0,transparent 26%),
+  radial-gradient(circle at 92% 88%,rgba(0,199,255,.5) 0,transparent 30%),
+  radial-gradient(circle at 85% 8%,rgba(198,255,0,.35) 0,transparent 18%),
+  repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 2px,transparent 2px 46px),
+  repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 2px,transparent 2px 92px),
+  var(--bg)}
+.screen.on{display:flex}
+.panel{margin:auto;width:100%;max-width:560px;display:flex;flex-direction:column;gap:18px;position:relative}
+.logo{font-family:var(--ft);font-size:clamp(64px,17vw,108px);line-height:.85;margin:0;transform:rotate(-4deg);letter-spacing:1px;
+ color:var(--lime);text-shadow:4px 4px 0 var(--pink),8px 8px 0 #000}
+.logo small{display:block;font-size:.5em;color:#fff;text-shadow:3px 3px 0 var(--cyan),6px 6px 0 #000;margin-left:.6em}
+.drip{display:block;height:34px;margin-top:-6px;background:
+  radial-gradient(circle at 12% 0,var(--lime) 0 5px,transparent 6px),
+  linear-gradient(var(--lime),var(--lime)) 12% 0/6px 26px no-repeat,
+  linear-gradient(var(--lime),var(--lime)) 31% 0/5px 14px no-repeat,
+  linear-gradient(var(--lime),var(--lime)) 58% 0/6px 30px no-repeat,
+  linear-gradient(var(--lime),var(--lime)) 77% 0/4px 18px no-repeat;opacity:.9}
+h2{font-family:var(--fb);font-weight:400;font-size:30px;margin:0;line-height:1.1}
+p{margin:0;line-height:1.5;color:#d8d8e0;font-size:16px}
+.card{background:rgba(14,14,20,.86);border:2px solid rgba(255,255,255,.12);border-radius:26px;padding:24px;display:flex;flex-direction:column;gap:14px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+label{font-family:var(--fb);font-size:17px;display:flex;flex-direction:column;gap:8px}
+input{font:inherit;font-family:var(--fs);font-size:17px;padding:14px 16px;border-radius:16px;border:2px solid rgba(255,255,255,.2);background:#15151d;color:#fff;min-height:50px}
+input:focus{outline:3px solid var(--cyan);outline-offset:2px;border-color:transparent}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.4);cursor:pointer;padding:0;min-height:0;flex:none}
+.sw.on{border-color:#fff;box-shadow:0 0 0 3px var(--lime)}
+button{font:inherit;font-family:var(--fb);font-size:19px;padding:13px 20px;border-radius:999px;border:0;background:var(--lime);color:#0b0b0f;min-height:52px;cursor:pointer;
+ box-shadow:4px 4px 0 #000;transition:transform .12s}
+button:active{transform:translate(2px,2px);box-shadow:2px 2px 0 #000}
+button.alt{background:#1b1b24;color:#fff;border:2px solid rgba(255,255,255,.25)}
+button.ghost{background:transparent;color:#fff;box-shadow:none;text-decoration:underline;font-size:16px;min-height:44px}
+button:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1 1 180px}
+.note{font-size:13px;color:#a8a8b4}
+.err{color:#ff8fa3;font-size:14px;min-height:1.2em}
+
+/* home */
+.me{display:flex;align-items:center;gap:14px}
+.avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-family:var(--ft);font-size:30px;color:#0b0b0f;flex:none;box-shadow:3px 3px 0 #000}
+.me h2{font-size:26px}.me p{font-size:14px}
+.big{display:grid;gap:12px}
+.big button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border-radius:22px;padding:16px 20px;gap:2px}
+.big button span{font-family:var(--fs);font-size:14px;opacity:.75}
+.seg{display:flex;background:#15151d;border-radius:999px;padding:4px;gap:4px;border:2px solid rgba(255,255,255,.12)}
+.seg button{flex:1;min-height:44px;box-shadow:none;background:transparent;color:#fff;font-size:16px;padding:8px 10px}
+.seg button.on{background:#fff;color:#0b0b0f}
+.tutpick{display:none;gap:10px}.tutpick.on{display:flex}
+#loading{z-index:5;background:rgba(11,11,15,.92)}
+#loading .logo{font-size:64px}
+#msg{font-family:var(--fb);font-size:20px;color:var(--lime);text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- LOGIN -->
+<section class="screen" id="login">
+  <div class="panel">
+    <h1 class="logo">KEY<small>graffiti</small></h1><span class="drip"></span>
+    <form class="card" id="loginForm" novalidate>
+      <h2 data-t>Crea il tuo profilo</h2>
+      <label><span data-t>Nome da writer (la tua tag)</span><input id="tag" maxlength="16" autocomplete="nickname" autocapitalize="characters" required></label>
+      <label><span data-t>Crew (facoltativo)</span><input id="crew" maxlength="20"></label>
+      <label><span data-t>Il tuo colore</span><div class="swatches" id="pc"></div></label>
+      <div class="err" id="loginErr"></div>
+      <button type="submit" data-t>Entra</button>
+      <button type="button" class="ghost" id="guest" data-t>Continua come ospite</button>
+      <p class="note" data-t>Il profilo resta solo su questo telefono: niente password, niente email.</p>
+    </form>
+    <div class="row" style="justify-content:center"><div class="seg" style="max-width:260px"><button type="button" data-lang="it">Italiano</button><button type="button" data-lang="en">English</button></div></div>
+  </div>
+</section>
+
+<!-- HOME -->
+<section class="screen" id="home">
+  <div class="panel">
+    <div class="me"><div class="avatar" id="av"></div><div><h2 id="meTag"></h2><p id="meCrew"></p></div></div>
+    <h1 class="logo" style="font-size:clamp(56px,14vw,88px)">KEY<small>graffiti</small></h1><span class="drip"></span>
+    <div class="big">
+      <button id="bVR"><b data-t>Dipingi con il visore</b><span data-t>Telefono nel visore, schermo diviso</span></button>
+      <button id="bMono" class="alt"><b data-t>Dipingi senza visore</b><span data-t>Per provare con il telefono in mano o con il computer</span></button>
+      <button id="bTut" class="alt"><b data-t>Tutorial</b><span data-t>Impara i gesti passo per passo</span></button>
+      <div class="tutpick" id="tutPick"><button id="tVR" data-t>Con il visore</button><button id="tMono" class="alt" data-t>Senza visore</button></div>
+    </div>
+    <div class="card">
+      <label><span data-t>Modalità</span></label>
+      <div class="seg" id="modeSeg"><button type="button" data-mode="base" data-t>Base</button><button type="button" data-mode="expert" data-t>Esperto</button></div>
+      <p class="note" id="modeNote"></p>
+      <label><span data-t>Lingua</span></label>
+      <div class="seg"><button type="button" data-lang="it">Italiano</button><button type="button" data-lang="en">English</button></div>
+    </div>
+    <button class="ghost" id="logout" data-t>Esci dal profilo</button>
+  </div>
+</section>
+
+<!-- CARICAMENTO -->
+<section class="screen" id="loading"><div class="panel" style="align-items:center"><h1 class="logo">KEY<small>graffiti</small></h1><div id="msg"></div>
+  <button class="alt" id="back" style="display:none" data-t>Torna al menu</button></div></section>
+
+<script type="module">
+/* ================================================================
+   IMPOSTAZIONI, LINGUA, PROFILO
+   ================================================================ */
+const store = {get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+const G = Object.assign({mirror: false, dwell: 'Normale', pinch: 'Media', hints: true, fist: true, two: true, quick: true, lang: 'it', expert: false},
+  store.get('graffiti-settings', {}));
+G.mirror = false;
+const saveG = () => store.set('graffiti-settings', {dwell: G.dwell, pinch: G.pinch, hints: G.hints, fist: G.fist, two: G.two, quick: G.quick, lang: G.lang, expert: G.expert});
+let profile = store.get('graffiti-profile', null);
+
+const EN = {
+  'Crea il tuo profilo': 'Create your profile', 'Nome da writer (la tua tag)': 'Writer name (your tag)', 'Crew (facoltativo)': 'Crew (optional)',
+  'Il tuo colore': 'Your color', 'Entra': 'Enter', 'Continua come ospite': 'Continue as guest',
+  'Il profilo resta solo su questo telefono: niente password, niente email.': 'Your profile stays on this phone only: no password, no email.',
+  'Scrivi la tua tag per entrare.': 'Write your tag to enter.', 'Ospite': 'Guest', 'Nessuna crew': 'No crew',
+  'Dipingi con il visore': 'Paint with the headset', 'Telefono nel visore, schermo diviso': 'Phone in the headset, split screen',
+  'Dipingi senza visore': 'Paint without headset', 'Per provare con il telefono in mano o con il computer': 'Try it with the phone in your hand or on a computer',
+  'Tutorial': 'Tutorial', 'Impara i gesti passo per passo': 'Learn the gestures step by step', 'Con il visore': 'With headset', 'Senza visore': 'Without headset',
+  'Modalità': 'Mode', 'Base': 'Basic', 'Esperto': 'Expert', 'Lingua': 'Language', 'Esci dal profilo': 'Log out', 'Torna al menu': 'Back to menu',
+  'Base: 3 cap, pressione, gomma e colature. Perfetto per iniziare.': 'Basic: 3 caps, pressure, eraser and drips. Perfect to start.',
+  'Esperto: 6 cap, distanza reale, fade, outline, ombra, 3D, brillantini e spolvero.': 'Expert: 6 caps, real distance, fade, outline, shadow, 3D, glints and dusting.',
+  'Mano 1': 'Hand 1', 'Mano 2': 'Hand 2',
+  'Rosso fuoco': 'Fire red', 'Arancio': 'Orange', 'Giallo': 'Yellow', 'Verde': 'Green', 'Menta': 'Mint', 'Azzurro': 'Sky blue',
+  'Blu': 'Blue', 'Viola': 'Purple', 'Rosa': 'Pink', 'Marrone': 'Brown', 'Argento': 'Silver', 'Bianco': 'White', 'Nero': 'Black',
+  'Medio': 'Medium', 'Calligrafia': 'Calligraphy', 'Leggera': 'Light', 'Media': 'Medium', 'Forte': 'Strong',
+  'Gomma': 'Eraser', 'Colature': 'Drips', 'Annulla': 'Undo', 'Foto': 'Photo', 'Cancella': 'Clear', 'Ricentra': 'Recenter',
+  'Ricalibra': 'Recalibrate', 'Specchia': 'Mirror', 'Suggerimenti': 'Hints', 'Pugno = gomma': 'Fist = eraser',
+  'Due mani': 'Two hands', 'Barra rapida': 'Quick bar', 'Menu principale': 'Main menu',
+  'Distanza': 'Distance', 'Fade': 'Fade', 'Outline': 'Outline', 'Ombra': 'Shadow', '3D': '3D', 'Brillantino': 'Glint', 'Spolvero': 'Dusting',
+  'cap': 'cap', 'pressione': 'pressure', 'attiva': 'on', 'spenta': 'off', 'attive': 'on', 'spente': 'off', 'passi': 'steps',
+  'salva': 'save', 'tutto il muro': 'whole wall', 'vista': 'view', 'mani': 'hands', 'sì': 'yes', 'no': 'no', 'guida': 'guide', 'esci': 'exit',
+  'selezione': 'selection', 'pizzico': 'pinch', 'lingua': 'language', 'modalità': 'mode', 'tecnica': 'technique',
+  'Veloce': 'Fast', 'Normale': 'Normal', 'Lenta': 'Slow', 'Bassa': 'Low', 'Alta': 'High',
+  'Colori': 'Colors', 'Strumenti': 'Tools', 'Tecniche': 'Techniques', 'Recenti': 'Recent', 'Più usati': 'Most used', 'Impostazioni': 'Settings',
+  'Musica': 'Music', 'Lingua e modalità': 'Language and mode', 'Velocità di selezione': 'Selection speed', 'Sensibilità del pizzico': 'Pinch sensitivity',
+  'Funzioni': 'Features', 'Generali': 'General', 'Colore 1': 'Color 1', 'Colore 2': 'Color 2', 'principale': 'main', 'outline, ombra, fade': 'outline, shadow, fade',
+  'Non collegato · per ora è spento': 'Not connected · off for now',
+  'Presto potrai ascoltare la tua musica mentre dipingi.': 'Soon you will be able to listen to your music while you paint.',
+  'Collega Spotify': 'Connect Spotify', 'presto disponibile': 'coming soon', 'Spotify non è ancora attivo': 'Spotify is not active yet',
+  'Vista ricentrata': 'View recentered', 'Mani riconosciute!': 'Hands recognized!', 'Calibrazione saltata': 'Calibration skipped',
+  'Annullato': 'Undone', 'Niente da annullare': 'Nothing to undo', 'Muro pulito': 'Wall cleared', 'Foto salvata': 'Photo saved',
+  'Mani non disponibili: usa il dito o il mouse': 'Hands not available: use your finger or the mouse',
+  'Riconoscimento mani non disponibile': 'Hand tracking not available',
+  'Mostra tutte e due le mani': 'Show both hands', 'Mostra una mano': 'Show one hand', 'Ferme così…': 'Hold still…',
+  'Mani aperte e ben in vista davanti alla fotocamera': 'Open hands, clearly in front of the camera',
+  'Tocca lo schermo per saltare': 'Tap the screen to skip', 'Clicca per saltare': 'Click to skip',
+  'Mostra le mani alla fotocamera': 'Show your hands to the camera', 'Mani riconosciute': 'Hands recognized', 'di': 'of',
+  'Accendo la fotocamera…': 'Starting the camera…', 'Carico il riconoscimento delle mani…': 'Loading hand tracking…', 'Carico i font…': 'Loading fonts…',
+  'Non riesco ad accendere la fotocamera. Apri l’app da un indirizzo https e consenti l’accesso.': 'I can’t start the camera. Open the app from an https address and allow access.',
+  'Tieni la mano su una tecnica per accenderla o spegnerla.': 'Hold your hand on a technique to turn it on or off.',
+  'Lo spessore cambia con la distanza: mano vicina alla faccia = tratto largo e morbido, mano verso il muro = linea sottile.': 'Width follows distance: hand near your face = wide, soft stroke; hand toward the wall = thin line.',
+  'Il colore sfuma tra Colore 1 e Colore 2 mentre muovi la mano.': 'The color blends between Color 1 and Color 2 as you move.',
+  'Un bordo di Colore 2 compare sotto il tratto, come il contorno finale di un pezzo.': 'An edge of Color 2 appears under the stroke, like the final outline of a piece.',
+  'Ombra morbida spostata in basso a destra: stacca le lettere dal muro.': 'Soft shadow shifted down right: lifts the letters off the wall.',
+  'Estrusione solida di Colore 2 sotto il tratto: effetto blocco 3D.': 'Solid extrusion in Color 2 under the stroke: 3D block effect.',
+  'Ogni pizzico mette una stellina di luce: i riflessi finali dei writer.': 'Each pinch places a sparkle of light: the writers’ final highlights.',
+  'Spruzzo leggero e largo per sfumature e ombreggiature.': 'Light, wide spray for blends and shading.',
+  'Ago: linea sottilissima per i dettagli.': 'Needle: very thin line for details.', 'Soft: bordi morbidi per sfumare.': 'Soft: soft edges for blending.',
+  'Calligrafia: getto piatto, linee a scalpello.': 'Calligraphy: flat jet, chisel lines.', 'Ago': 'Needle',
+  'Passo': 'Step', 'Salta tutorial': 'Skip tutorial', 'Bravo!': 'Nice!', 'Tutorial completato!': 'Tutorial complete!',
+  'Unisci pollice e indice e spruzza sul muro': 'Pinch thumb and index and spray on the wall',
+  'Chiudi il pugno e passa sopra la vernice per cancellare': 'Close your fist and move over the paint to erase',
+  'Porta una mano al bordo dello schermo e aspetta: si apre la tua scheda': 'Move a hand to the edge of the screen and wait: your card opens',
+  'Tieni la mano ferma su un colore per sceglierlo': 'Hold your hand still on a color to pick it',
+  'Apri la scheda Tecniche e accendi una tecnica': 'Open the Techniques tab and turn on a technique',
+  'Ora sei pronto. Buon divertimento!': 'Now you are ready. Have fun!'};
+const tr = t => G.lang === 'en' ? (EN[t] ?? t) : t;
+function applyLang() {
+  document.documentElement.lang = G.lang;
+  document.querySelectorAll('[data-t]').forEach(el => { if (!el.dataset.it) el.dataset.it = el.textContent; el.textContent = tr(el.dataset.it); });
+  document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b.dataset.lang === G.lang));
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', (b.dataset.mode === 'expert') === G.expert));
+  document.getElementById('modeNote').textContent = tr(G.expert ? 'Esperto: 6 cap, distanza reale, fade, outline, ombra, 3D, brillantini e spolvero.' : 'Base: 3 cap, pressione, gomma e colature. Perfetto per iniziare.');
+  if (profile) fillHome();
+}
+document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { G.lang = b.dataset.lang; saveG(); applyLang(); });
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { G.expert = b.dataset.mode === 'expert'; saveG(); applyLang(); });
+
+/* ================================================================
+   SCHERMATE: LOGIN E HOME
+   ================================================================ */
+const COLORS = [
+  ['Rosso fuoco','#ff2d2d'],['Arancio','#ff7a00'],['Giallo','#ffd600'],['Lime','#c6ff00'],['Verde','#00c853'],
+  ['Menta','#3dffc5'],['Azzurro','#00c7ff'],['Blu','#2a4bff'],['Viola','#8a2be2'],['Magenta','#ff2bd6'],
+  ['Rosa','#ff8fc7'],['Marrone','#7a4a2a'],['Argento','#c9ccd3'],['Bianco','#ffffff'],['Nero','#111111']];
+const $ = id => document.getElementById(id);
+const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+let pickColorIdx = 3;
+$('pc').innerHTML = COLORS.slice(0, 11).map((c, i) => `<button type="button" class="sw" data-i="${i}" style="background:${c[1]}" aria-label="${c[0]}"></button>`).join('');
+$('pc').onclick = e => { const b = e.target.closest('.sw'); if (!b) return; pickColorIdx = +b.dataset.i; markSw(); };
+const markSw = () => $('pc').querySelectorAll('.sw').forEach(b => b.classList.toggle('on', +b.dataset.i === pickColorIdx));
+markSw();
+$('loginForm').onsubmit = e => {
+  e.preventDefault();
+  const tag = $('tag').value.trim();
+  if (!tag) { $('loginErr').textContent = tr('Scrivi la tua tag per entrare.'); $('tag').focus(); return; }
+  login({tag, crew: $('crew').value.trim(), color: COLORS[pickColorIdx][1], guest: false});
+};
+$('guest').onclick = () => login({tag: 'Ospite', crew: '', color: '#c6ff00', guest: true});
+function login(p) { profile = p; store.set('graffiti-profile', p); store.set('graffiti-tutorial-done', false); fillHome(); show('home'); }
+function fillHome() {
+  const name = profile.guest ? tr('Ospite') : profile.tag;
+  $('meTag').textContent = name; $('meCrew').textContent = profile.crew || tr('Nessuna crew');
+  $('av').textContent = name.slice(0, 1).toUpperCase(); $('av').style.background = profile.color;
+}
+$('logout').onclick = () => { profile = null; try { localStorage.removeItem('graffiti-profile'); } catch (e) {} $('tag').value = ''; $('crew').value = ''; show('login'); };
+$('bVR').onclick = () => start(true, !store.get('graffiti-tutorial-done', false));
+$('bMono').onclick = () => start(false, !store.get('graffiti-tutorial-done', false));
+$('bTut').onclick = () => $('tutPick').classList.toggle('on');
+$('tVR').onclick = () => start(true, true);
+$('tMono').onclick = () => start(false, true);
+$('back').onclick = () => goHome();
+applyLang();
+show(profile ? 'home' : 'login');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ================================================================
+   MOTORE: muro, mani, bombolette
+   ================================================================ */
+let vision = null;
+const cv = $('c'), ctx = cv.getContext('2d');
+const eye = document.createElement('canvas'), g = eye.getContext('2d');
+const video = document.createElement('video');
+video.playsInline = true; video.muted = true; video.setAttribute('playsinline', '');
+const FT = '"Sedgwick Ave Display","Permanent Marker",cursive', FB = '"Permanent Marker",system-ui,sans-serif', FS = 'system-ui,-apple-system,sans-serif';
+const font = (px, fam, w = 400) => `${w} ${Math.round(px)}px ${fam}`;
+
+// cap: r = raggio in gradi, soft = quanto è sfumato, flat = getto piatto (calligrafia)
+const CAPS = {Ago: {r: .55, soft: .2, ex: true, desc: 'Ago: linea sottilissima per i dettagli.'}, Skinny: {r: 1, soft: .4}, Medio: {r: 2.2, soft: .5},
+  Soft: {r: 2.8, soft: 1, ex: true, desc: 'Soft: bordi morbidi per sfumare.'}, Fat: {r: 4.2, soft: .55},
+  Calligrafia: {r: 2.6, soft: .3, flat: true, ex: true, desc: 'Calligrafia: getto piatto, linee a scalpello.'}};
+const PRESS = {Leggera: .45, Media: 1, Forte: 1.7};
+const DWELL = {Veloce: 400, Normale: 600, Lenta: 900};
+const PINCH = {Bassa: [.24, .38], Media: [.3, .45], Alta: [.38, .52]};
+const TECH = [
+  ['dist', 'Distanza', 'Lo spessore cambia con la distanza: mano vicina alla faccia = tratto largo e morbido, mano verso il muro = linea sottile.'],
+  ['fade', 'Fade', 'Il colore sfuma tra Colore 1 e Colore 2 mentre muovi la mano.'],
+  ['outline', 'Outline', 'Un bordo di Colore 2 compare sotto il tratto, come il contorno finale di un pezzo.'],
+  ['shadow', 'Ombra', 'Ombra morbida spostata in basso a destra: stacca le lettere dal muro.'],
+  ['d3', '3D', 'Estrusione solida di Colore 2 sotto il tratto: effetto blocco 3D.'],
+  ['glint', 'Brillantino', 'Ogni pizzico mette una stellina di luce: i riflessi finali dei writer.'],
+  ['dust', 'Spolvero', 'Spruzzo leggero e largo per sfumature e ombreggiature.']];
+const dwMs = () => DWELL[G.dwell];
+const FOV = 60, DEG = 10, HOME_YAW = 180;
+const world = document.createElement('canvas'); world.width = 360 * DEG; world.height = 150 * DEG;
+const wg = world.getContext('2d');
+
+const mkSet = (c, c2) => ({color: c, color2: c2, target: 1, cap: 'Medio', press: 'Media', eraser: false, drips: true, recent: [c], usage: {},
+  dist: false, fade: false, outline: false, shadow: false, d3: false, glint: false, dust: false});
+const mkHand = (name, ring, c, c2) => ({name, ring, S: mkSet(c, c2), cursor: null, vel: {x: 0, y: 0}, pinching: false, fist: false, prevPinch: false,
+  lastSeen: 0, lastW: null, drag: null, ref: 0, base: 0, fadeD: 0, dwell: {key: null, t: 0, done: false}});
+const hands = [mkHand('Mano 1', '#ffffff', COLORS[6], COLORS[14]), mkHand('Mano 2', '#c6ff00', COLORS[0], COLORS[14])];
+const cards = [{open: false, side: 'L', x: null, y: null, tab: 0}, {open: false, side: 'R', x: null, y: null, tab: 0}];
+const touchSrc = {lastW: null, fadeD: 0, ref: 0, base: 0, get S() { return hands[1].S; }};
+let vr = true, landmarker = null, lastVideoTime = -1, yaw = HOME_YAW, pitch = 0, lastMotion = 0, T = 0, running = false;
+let phase = 'paint', calib = {since: 0}, labelOf = null, lastDets = [], sheet = null, tut = null, hoverDesc = null;
+let touch = null, mouseDrag = null, drips = [], undo = [], toast = {txt: '', t: 0}, wasSpraying = false;
+window.graffiti = {hands, get phase() { return phase; }, get tut() { return tut; }};
+
+const say = t => toast = {txt: tr(t), t: performance.now()};
+const recenter = () => { yaw = HOME_YAW; pitch = 0; say('Vista ricentrata'); };
+
+function onMotion(e) {
+  const r = e.rotationRate, now = performance.now();
+  if (!r || r.beta == null) { lastMotion = now; return; }
+  const dt = lastMotion ? Math.min((now - lastMotion) / 1000, .1) : 0; lastMotion = now;
+  const ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 90;
+  const s = (ang === 270 || ang === -90) ? -1 : 1;
+  yaw += -r.beta * dt * s;
+  pitch = Math.max(-45, Math.min(45, pitch - r.gamma * dt * s));
+}
+
+/* ---------- avvio e uscita ---------- */
+async function start(isVR, withTutorial) {
+  vr = isVR; show('loading'); $('back').style.display = 'none';
+  const msg = $('msg');
+  try { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch (e) {}
+  addEventListener('devicemotion', onMotion);
+  if (vr) { try { await document.documentElement.requestFullscreen?.(); } catch (e) {} try { await screen.orientation?.lock?.('landscape'); } catch (e) {} }
+  msg.textContent = tr('Carico i font…');
+  try { await Promise.race([Promise.all([document.fonts.load(`40px "Sedgwick Ave Display"`), document.fonts.load(`40px "Permanent Marker"`)]), new Promise(r => setTimeout(r, 2500))]); } catch (e) {}
+  msg.textContent = tr('Accendo la fotocamera…');
+  try {
+    if (!video.srcObject) {
+      const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
+      video.srcObject = stream;
+      G.mirror = stream.getVideoTracks()[0].getSettings().facingMode !== 'environment';
+    }
+    await video.play();
+  } catch (e) {
+    msg.textContent = tr('Non riesco ad accendere la fotocamera. Apri l’app da un indirizzo https e consenti l’accesso.');
+    $('back').style.display = ''; return;
+  }
+  if (!landmarker) {
+    msg.textContent = tr('Carico il riconoscimento delle mani…');
+    try {
+      vision = vision || await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+      const files = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      landmarker = await vision.HandLandmarker.createFromOptions(files, {
+        baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU'},
+        runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5});
+    } catch (e) { landmarker = null; say('Mani non disponibili: usa il dito o il mouse'); }
+  }
+  phase = landmarker ? 'calib' : 'paint'; calib = {since: 0};
+  tut = withTutorial ? {step: 0, n: 0, done: 0} : null;
+  sheet = null; cards.forEach(c => { c.open = false; c.x = null; });
+  show(null); resize();
+  if (!running) { running = true; requestAnimationFrame(loop); }
+}
+function goHome() {
+  running = false; sheet = null;
+  try { document.exitFullscreen?.(); } catch (e) {}
+  try { video.srcObject?.getTracks().forEach(t => t.stop()); } catch (e) {}
+  video.srcObject = null;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  fillHome(); show('home');
+}
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  eye.width = vr ? Math.floor(cv.width / 2) : cv.width; eye.height = cv.height;
+  for (const c of cards) { c.x = null; c.y = null; }
+}
+addEventListener('resize', resize);
+
+/* ---------- muro virtuale (cilindro di 360°) ---------- */
+const mod = (a, n) => ((a % n) + n) % n;
+function screenToWorld(px, py) {
+  const ppd = eye.width / FOV;
+  return {x: mod((yaw + (px - eye.width / 2) / ppd) * DEG, world.width), y: (75 - (pitch + (eye.height / 2 - py) / ppd)) * DEG};
+}
+function drawWorld(gc) {
+  const W = world.width, sw = FOV * DEG, sh = sw * eye.height / eye.width;
+  const sx = mod(yaw * DEG - sw / 2, W), sy = Math.max(0, Math.min(world.height - sh, (75 - pitch) * DEG - sh / 2));
+  const dw = eye.width, dh = eye.height;
+  if (sx + sw <= W) gc.drawImage(world, sx, sy, sw, sh, 0, 0, dw, dh);
+  else { const w1 = W - sx, d1 = dw * w1 / sw;
+    gc.drawImage(world, sx, sy, w1, sh, 0, 0, Math.ceil(d1) + 1, dh);
+    gc.drawImage(world, 0, sy, sw - w1, sh, Math.floor(d1), 0, dw - Math.floor(d1), dh); }
+}
+function drawVideo(gc) {
+  const ew = eye.width, eh = eye.height;
+  if (!video.videoWidth) { gc.fillStyle = '#000'; gc.fillRect(0, 0, ew, eh); return; }
+  const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(ew / vw, eh / vh);
+  gc.save(); if (G.mirror) { gc.translate(ew, 0); gc.scale(-1, 1); }
+  gc.drawImage(video, (ew - vw * sc) / 2, (eh - vh * sc) / 2, vw * sc, vh * sc); gc.restore();
+}
+
+/* ---------- bombolette, gomma, tecniche ---------- */
+function saveUndo() {
+  const c = document.createElement('canvas'); c.width = world.width; c.height = world.height;
+  c.getContext('2d').drawImage(world, 0, 0); undo.push(c); if (undo.length > 4) undo.shift();
+}
+const seams = (x, R) => { const W = world.width, o = [0]; if (x < R * 3) o.push(W); if (x > W - R * 3) o.push(-W); return o; };
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+const dark = (h, k) => `rgb(${hex(h).map(v => Math.round(v * k)).join(',')})`;
+const eraserDeg = S => Math.max(CAPS[S.cap].r * 1.3, 1.8);
+const distMult = src => src.S.dist && src.ref && src.base ? Math.max(.45, Math.min(2.6, src.ref / src.base)) : 1;
+function erase(S, p, prev) {
+  const R = eraserDeg(S) * DEG, near = prev && Math.abs(prev.x - p.x) < world.width / 2 && Math.hypot(prev.x - p.x, prev.y - p.y) < R * 12;
+  wg.save(); wg.globalCompositeOperation = 'destination-out'; wg.lineCap = 'round'; wg.lineWidth = R * 2; wg.strokeStyle = '#000'; wg.fillStyle = '#000';
+  for (const o of seams(p.x, R)) { wg.beginPath();
+    if (near) { wg.moveTo(prev.x + o, prev.y); wg.lineTo(p.x + o, p.y); wg.stroke(); } else { wg.arc(p.x + o, p.y, R, 0, 7); wg.fill(); } }
+  wg.restore();
+  drips = drips.filter(d => Math.hypot(d.x - p.x, d.y + d.len - p.y) > R);
+}
+function glint(p, R) {   // stellina di luce
+  const s = Math.max(R * 1.4, 1.6 * DEG);
+  for (const o of seams(p.x, s)) {
+    const x = p.x + o, y = p.y;
+    const gr = wg.createRadialGradient(x, y, 0, x, y, s * .5); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    wg.fillStyle = gr; wg.beginPath(); wg.arc(x, y, s * .5, 0, 7); wg.fill();
+    wg.fillStyle = '#fff';
+    for (const [dx, dy, l] of [[1, 0, 1], [0, 1, 1], [.7, .7, .45], [.7, -.7, .45]]) {
+      wg.beginPath(); wg.moveTo(x - dx * s * l, y - dy * s * l); wg.lineTo(x - dy * s * .06, y + dx * s * .06);
+      wg.lineTo(x + dx * s * l, y + dy * s * l); wg.lineTo(x + dy * s * .06, y - dx * s * .06); wg.closePath(); wg.fill();
+    }
+  }
+}
+function spray(px, py, src, fist, first) {
+  const S = src.S, p = screenToWorld(px, py), cap = CAPS[S.cap], m = distMult(src), k = PRESS[S.press];
+  const mode = fist || S.eraser ? 'e' : S.glint ? 'g' : 's';
+  if (src.lastMode !== mode) src.lastW = null;
+  src.lastMode = mode;
+  if (mode === 'e') { erase(S, p, src.lastW); src.lastW = p; return; }
+  if (mode === 'g') { if (first) glint(p, cap.r * DEG); src.lastW = p; return; }
+  if (src.lastW) src.fadeD += Math.hypot(p.x - src.lastW.x, p.y - src.lastW.y);
+  src.lastW = p;
+  let R = cap.r * DEG * m * (S.dust ? 1.8 : 1);
+  const soft = Math.min(1, cap.soft + (m - 1) * .3), col = S.fade ? mix(S.color[1], S.color2[1], (Math.sin(src.fadeD / (12 * DEG)) + 1) / 2) : S.color[1];
+  const offs = seams(p.x, R * 1.6), ang = -.65;
+  const n = Math.round((S.dust ? 18 : 55 + 35 * soft) * k * Math.sqrt(R / (2.2 * DEG)) + 15);
+  wg.fillStyle = col;
+  for (let i = 0; i < n; i++) {
+    let dx, dy;
+    if (cap.flat) { const u = (Math.random() - .5) * 2 * R, v = (Math.random() - .5) * R * .22; dx = u * Math.cos(ang) - v * Math.sin(ang); dy = u * Math.sin(ang) + v * Math.cos(ang); }
+    else { const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()) * (Math.random() < .8 - soft * .3 ? .6 : 1); dx = Math.cos(a) * d; dy = Math.sin(a) * d; }
+    wg.globalAlpha = Math.min(1, (S.dust ? .06 : (.15 + Math.random() * .25) * (1 - soft * .35)) * k);
+    const s = .8 + Math.random() * 2;
+    for (const o of offs) wg.fillRect(p.x + dx + o, p.y + dy, s, s);
+  }
+  if (!S.dust) {
+    wg.globalAlpha = Math.min(1, .45 * k * (1 - soft * .55));
+    for (const o of offs) { wg.beginPath();
+      if (cap.flat) { wg.ellipse(p.x + o, p.y, R * .9, R * .12, ang, 0, 7); } else wg.arc(p.x + o, p.y, R * .28, 0, 7);
+      wg.fill(); }
+  }
+  // effetti che vanno SOTTO la vernice già spruzzata
+  wg.save(); wg.globalCompositeOperation = 'destination-over';
+  for (const o of offs) {
+    const x = p.x + o;
+    if (S.outline) { wg.globalAlpha = .95; wg.fillStyle = S.color2[1]; wg.beginPath(); wg.arc(x, p.y, R * .85, 0, 7); wg.fill(); }
+    if (S.d3) { wg.globalAlpha = 1; wg.fillStyle = dark(S.color2[1], .7); for (let j = 1; j <= 6; j++) { wg.beginPath(); wg.arc(x + j * R * .12, p.y + j * R * .12, R * .7, 0, 7); wg.fill(); } }
+    if (S.shadow) { wg.globalAlpha = .25; wg.fillStyle = '#000'; wg.beginPath(); wg.arc(x + R * 1.1, p.y + R * 1.1, R * 1.1, 0, 7); wg.fill(); }
+  }
+  wg.restore(); wg.globalAlpha = 1;
+  if (S.drips && !S.dust && Math.random() < .006 * k) drips.push({x: p.x + (Math.random() - .5) * R * .5, y: p.y, len: 0, max: 12 + Math.random() * 40, c: col, w: Math.max(1.5, R * .1)});
+}
+function growDrips() {
+  for (const d of drips) { const w = d.w * (1 - .6 * d.len / d.max);
+    wg.fillStyle = d.c; wg.globalAlpha = .55; wg.beginPath(); wg.arc(d.x, d.y + d.len, w / 2, 0, 7); wg.fill(); d.len += .35; }
+  wg.globalAlpha = 1; drips = drips.filter(d => d.len < d.max);
+}
+function photo() {
+  const c = document.createElement('canvas'); c.width = eye.width; c.height = eye.height;
+  const gc = c.getContext('2d'); drawVideo(gc); drawWorld(gc);
+  gc.font = font(c.height * .06, FT); gc.fillStyle = '#fff'; gc.textAlign = 'right'; gc.shadowColor = '#000'; gc.shadowBlur = 8;
+  gc.fillText(profile && !profile.guest ? profile.tag : 'KEYgraffiti', c.width * .97, c.height * .95);   // firma sulla foto
+  const a = document.createElement('a'); a.download = 'graffiti-' + Date.now() + '.png'; a.href = c.toDataURL('image/png'); a.click();
+  say('Foto salvata');
+}
+
+/* ---------- comandi ---------- */
+function startCalib() {
+  if (!landmarker) { say('Riconoscimento mani non disponibile'); return; }
+  phase = 'calib'; calib = {since: 0}; labelOf = null;
+  for (const h of hands) { h.cursor = null; h.drag = null; }
+  cards[0].open = cards[1].open = false;
+}
+function pickColor(i, c) {
+  const S = hands[i].S;
+  if (G.expert && S.target === 2) { S.color2 = c; say(`${tr(hands[i].name)}: ${tr('Colore 2')} ${tr(c[0])}`); return; }
+  S.color = c; S.eraser = false; S.glint = false; say(`${tr(hands[i].name)}: ${tr(c[0])}`);
+  const j = S.recent.indexOf(c); if (j >= 0) S.recent.splice(j, 1);
+  S.recent.unshift(c); if (S.recent.length > 4) S.recent.pop();
+  if (tut && tut.step === 3) tutNext();
+}
+function toolDefs(i) {
+  const S = hands[i].S, who = tr(hands[i].name);
+  const caps = Object.keys(CAPS).filter(k => G.expert || !CAPS[k].ex);
+  if (!G.expert && CAPS[S.cap].ex) S.cap = 'Medio';
+  const defs = [
+    ...caps.map(k => ({label: k, sub: 'cap', on: S.cap === k, desc: CAPS[k].desc, fn: () => { S.cap = k; say(`${who}: cap ${tr(k)}`); }})),
+    {label: 'Gomma', sub: S.eraser ? 'attiva' : 'spenta', on: S.eraser, fn: () => { S.eraser = !S.eraser; say(`${who}: ${tr('Gomma')} ${tr(S.eraser ? 'attiva' : 'spenta')}`); }},
+    ...Object.keys(PRESS).map(k => ({label: k, sub: 'pressione', on: S.press === k, fn: () => { S.press = k; say(`${who}: ${tr('pressione')} ${tr(k)}`); }})),
+    {label: 'Colature', sub: S.drips ? 'attive' : 'spente', on: S.drips, fn: () => { S.drips = !S.drips; say(`${who}: ${tr('Colature')} ${tr(S.drips ? 'attive' : 'spente')}`); }},
+    {label: 'Annulla', sub: undo.length + ' ' + tr('passi'), fn: () => { const u = undo.pop(); if (u) { wg.clearRect(0, 0, world.width, world.height); wg.drawImage(u, 0, 0); say('Annullato'); } else say('Niente da annullare'); }},
+    {label: 'Foto', sub: 'salva', fn: photo},
+    {label: 'Cancella', sub: 'tutto il muro', danger: true, fn: () => { saveUndo(); wg.clearRect(0, 0, world.width, world.height); drips = []; say('Muro pulito'); }}];
+  return defs.map(d => ({...d, act: () => { S.usage[d.label] = (S.usage[d.label] || 0) + 1; d.fn(); }}));
+}
+function techDefs(i) {
+  const S = hands[i].S, who = tr(hands[i].name);
+  return TECH.map(([key, label, desc]) => ({label, sub: S[key] ? 'attiva' : 'spenta', on: S[key], desc, act: () => {
+    S[key] = !S[key];
+    if (key === 'glint' && S[key]) S.eraser = false;
+    if (key === 'dist' && S[key]) { hands[i].base = hands[i].ref; touchSrc.base = 0; }
+    S.usage[label] = (S.usage[label] || 0) + 1;
+    say(`${who}: ${tr(label)} ${tr(S[key] ? 'attiva' : 'spenta')}`);
+    if (tut && tut.step === 4 && S[key]) tutNext();
+  }}));
+}
+function favTools(i) {
+  const pref = ['Gomma', 'Annulla', 'Fat', 'Skinny'], rank = l => { const j = pref.indexOf(l); return j < 0 ? 99 : j; }, u = hands[i].S.usage;
+  const all = [...toolDefs(i), ...(G.expert ? techDefs(i) : [])].filter(d => d.label !== 'Cancella');
+  return all.sort((a, b) => (u[b.label] || 0) - (u[a.label] || 0) || rank(a.label) - rank(b.label)).slice(0, 3);
+}
+
+/* ---------- tutorial interattivo ---------- */
+const TUT = ['Unisci pollice e indice e spruzza sul muro', 'Chiudi il pugno e passa sopra la vernice per cancellare',
+  'Porta una mano al bordo dello schermo e aspetta: si apre la tua scheda', 'Tieni la mano ferma su un colore per sceglierlo',
+  'Apri la scheda Tecniche e accendi una tecnica', 'Ora sei pronto. Buon divertimento!'];
+const tutSteps = () => TUT.map((t, i) => i).filter(i => !(i === 1 && !G.fist) && !(i === 4 && !G.expert));
+function tutNext() {
+  if (!tut) return;
+  const steps = tutSteps(), pos = steps.indexOf(tut.step);
+  say('Bravo!');
+  tut.n = 0; tut.step = steps[pos + 1] ?? 5;
+  if (tut.step === 5) { tut.done = T; store.set('graffiti-tutorial-done', true); }
+}
+function tutBox() { const ew = eye.width, eh = eye.height, w = Math.min(ew * .8, eh * 1.2), h = eh * .17; return {x: (ew - w) / 2, y: eh * .8 - h, w, h}; }
+function tutItems() { if (!tut || tut.step === 5) return []; const b = tutBox(), w = b.w * .24, h = b.h * .36;
+  return [{kind: 'btn', key: 'tutskip', label: 'Salta tutorial', sub: '', x: b.x + b.w - w - b.h * .14, y: b.y + b.h - h - b.h * .14, w, h, act: () => { tut = null; store.set('graffiti-tutorial-done', true); }}]; }
+function drawTut() {
+  if (!tut) return;
+  if (tut.step === 5 && T - tut.done > 3500) { tut = null; return; }
+  const b = tutBox(), steps = tutSteps(), pos = steps.indexOf(tut.step);
+  g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = b.h * .3;
+  rr(g, b.x, b.y, b.w, b.h, b.h * .22); g.fillStyle = 'rgba(14,14,20,.92)'; g.fill(); g.restore();
+  rr(g, b.x, b.y, b.w, b.h, b.h * .22); g.strokeStyle = '#c6ff00'; g.lineWidth = 3; g.stroke();
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillStyle = '#c6ff00'; g.font = font(b.h * .2, FB);
+  g.fillText(tut.step === 5 ? tr('Tutorial completato!') : `${tr('Passo')} ${pos + 1}/${steps.length - 1}`, b.x + b.h * .2, b.y + b.h * .24);
+  g.fillStyle = '#fff'; g.font = font(b.h * .22, FB);
+  g.fillText(tr(TUT[tut.step]), b.x + b.h * .2, b.y + b.h * .6, b.w * (tut.step === 5 ? .9 : .66));
+  if (tut.step === 0 || tut.step === 1) {   // barra di avanzamento
+    const p = Math.min(tut.n / 40, 1); rr(g, b.x + b.h * .2, b.y + b.h * .8, b.w * .5, b.h * .07, b.h * .035); g.fillStyle = 'rgba(255,255,255,.15)'; g.fill();
+    rr(g, b.x + b.h * .2, b.y + b.h * .8, b.w * .5 * p, b.h * .07, b.h * .035); g.fillStyle = '#c6ff00'; g.fill();
+  }
+  for (const it of tutItems()) drawItem(it, dwellProg(it.key, dwMs()));
+}
+
+/* ---------- impostazioni (in alto a destra) e musica (in alto a sinistra) ---------- */
+function settingsSections() {
+  const opt = (group, obj, key, name) => Object.keys(obj).map(k => ({label: k, sub: name, on: G[key] === k, act: () => { G[key] = k; saveG(); say(`${tr(group)}: ${tr(k)}`); }}));
+  const tog = (label, key, after) => ({label, sub: G[key] ? 'sì' : 'no', on: G[key], act: () => { G[key] = !G[key]; saveG(); after && after(); say(`${tr(label)}: ${tr(G[key] ? 'sì' : 'no')}`); }});
+  const lang = (label, code) => ({label, sub: 'lingua', on: G.lang === code, act: () => { G.lang = code; saveG(); applyLang(); say(label); }});
+  const mode = (label, ex) => ({label, sub: 'modalità', on: G.expert === ex, act: () => { G.expert = ex; saveG(); applyLang(); cards.forEach(c => c.tab = Math.min(c.tab, ex ? 2 : 1)); say(`${tr('Modalità')}: ${tr(label)}`); }});
+  return [
+    ['Lingua e modalità', [lang('Italiano', 'it'), lang('English', 'en'), mode('Base', false), mode('Esperto', true)]],
+    ['Velocità di selezione', opt('Velocità di selezione', DWELL, 'dwell', 'selezione')],
+    ['Sensibilità del pizzico', opt('Sensibilità del pizzico', PINCH, 'pinch', 'pizzico')],
+    ['Funzioni', [tog('Pugno = gomma', 'fist'), tog('Due mani', 'two', () => { hands[1].cursor = null; cards[1].open = false; }), tog('Barra rapida', 'quick'), tog('Suggerimenti', 'hints')]],
+    ['Generali', [
+      {label: 'Specchia', sub: G.mirror ? 'sì' : 'no', on: G.mirror, act: () => { G.mirror = !G.mirror; for (const h of hands) h.cursor = null; }},
+      {label: 'Ricentra', sub: 'vista', act: recenter},
+      {label: 'Ricalibra', sub: 'mani', act: () => { sheet = null; startCalib(); }},
+      {label: 'Tutorial', sub: 'guida', act: () => { sheet = null; tut = {step: 0, n: 0, done: 0}; }},
+      {label: 'Menu principale', sub: 'esci', danger: true, act: goHome}]]];
+}
+function sheetBox() {
+  const ew = eye.width, eh = eye.height, L = topLayout(), maxH = eh * .96 - (L.y + L.h + eh * .04);
+  const size = w => { const pad = w * .04, th = w * .1, gap = w * .018, bw = (w - pad * 2 - gap * 4) / 5, bh = bw * .5, sh = w * .045;
+    return {w, pad, th, gap, bw, bh, sh, h: sheet === 'settings' ? th + pad + 5 * (sh + bh + gap) + pad * .5 : th + pad * 2 + w * .36}; };
+  let m = size(Math.min(ew * .6, eh * 1.1)); if (m.h > maxH) m = size(m.w * maxH / m.h);
+  return {x: sheet === 'settings' ? ew - m.w - ew * .02 : ew * .02, y: L.y + L.h + eh * .04, ...m};
+}
+function sheetItems() {
+  if (!sheet) return [];
+  const b = sheetBox(), out = [{kind: 'close', key: 'sx', x: b.x + b.w - b.th * .95, y: b.y + b.th * .12, w: b.th * .76, h: b.th * .76, act: () => { sheet = null; }}];
+  if (sheet === 'settings') {
+    let y = b.y + b.th + b.pad * .5;
+    settingsSections().forEach(([title, list], r) => {
+      out.push({kind: 'head', label: title, x: b.x + b.pad, y: y + b.sh * .5});
+      list.forEach((d, j) => out.push({...d, kind: 'btn', key: `s${r}_${j}`, x: b.x + b.pad + j * (b.bw + b.gap), y: y + b.sh, w: b.bw, h: b.bh}));
+      y += b.sh + b.bh + b.gap;
+    });
+  } else out.push({kind: 'btn', key: 'm1', label: 'Collega Spotify', sub: 'presto disponibile', disabled: true,
+    x: b.x + b.pad, y: b.y + b.h - b.pad - b.bh * 1.3, w: b.w - b.pad * 2, h: b.bh * 1.3, act: () => say('Spotify non è ancora attivo')});
+  return out;
+}
+const inSheet = p => { if (!sheet) return false; const b = sheetBox(); return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; };
+function drawSheet() {
+  if (!sheet) return;
+  const b = sheetBox(), list = sheetItems();
+  g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = b.w * .07; g.shadowOffsetY = b.w * .03;
+  rr(g, b.x, b.y, b.w, b.h, b.th * .35); g.fillStyle = 'rgba(14,14,20,.95)'; g.fill(); g.restore();
+  rr(g, b.x, b.y, b.w, b.h, b.th * .35); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.2)'; g.stroke();
+  g.fillStyle = '#c6ff00'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = font(b.th * .62, FT);
+  g.fillText(tr(sheet === 'settings' ? 'Impostazioni' : 'Musica'), b.x + b.pad, b.y + b.th / 2);
+  drawClose(list[0]);
+  if (sheet === 'settings') {
+    for (const it of list.slice(1)) {
+      if (it.kind === 'head') { g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.7)'; g.font = font(b.sh * .6, FB); g.fillText(tr(it.label), it.x, it.y); }
+      else drawItem(it, dwellProg(it.key, dwMs()));
+    }
+  } else {
+    const cy = b.y + b.th + b.pad + b.w * .06;
+    drawNote(b.x + b.pad + b.w * .05, cy, b.w * .06, 'rgba(255,255,255,.45)');
+    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = font(b.th * .42, FB);
+    g.fillText('Spotify', b.x + b.pad + b.w * .13, cy - b.w * .025);
+    g.fillStyle = 'rgba(255,255,255,.65)'; g.font = font(b.th * .26, FS, 500);
+    g.fillText(tr('Non collegato · per ora è spento'), b.x + b.pad + b.w * .13, cy + b.w * .03, b.w * .8);
+    g.fillText(tr('Presto potrai ascoltare la tua musica mentre dipingi.'), b.x + b.pad, cy + b.w * .12, b.w - b.pad * 2);
+    const it = list[1]; rr(g, it.x, it.y, it.w, it.h, it.h * .25); g.fillStyle = 'rgba(255,255,255,.06)'; g.fill();
+    g.setLineDash([6, 6]); g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.stroke(); g.setLineDash([]);
+    g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.5)'; g.font = font(it.h * .3, FB);
+    g.fillText(tr(it.label), it.x + it.w / 2, it.y + it.h * .38); g.font = font(it.h * .2, FS, 500);
+    g.fillText(tr(it.sub), it.x + it.w / 2, it.y + it.h * .72);
+  }
+}
+function drawClose(x) {
+  const xp = dwellProg(x.key, dwMs());
+  rr(g, x.x, x.y, x.w, x.h, x.h / 2); g.fillStyle = xp ? `rgba(255,45,45,${.3 + xp * .6})` : 'rgba(255,255,255,.12)'; g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = x.w * .09; const k = x.w * .22, cx = x.x + x.w / 2, cy = x.y + x.h / 2;
+  g.beginPath(); g.moveTo(cx - k, cy - k); g.lineTo(cx + k, cy + k); g.moveTo(cx + k, cy - k); g.lineTo(cx - k, cy + k); g.stroke();
+}
+function drawNote(cx, cy, r, col) {
+  g.fillStyle = col; g.strokeStyle = col; g.lineWidth = r * .16;
+  g.beginPath(); g.ellipse(cx - r * .3, cy + r * .45, r * .34, r * .26, -.4, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(cx, cy + r * .4); g.lineTo(cx, cy - r * .7); g.quadraticCurveTo(cx + r * .2, cy - r * .2, cx + r * .55, cy - r * .1); g.stroke();
+}
+function drawGear(cx, cy, r, col) {
+  g.fillStyle = col;
+  for (let i = 0; i < 8; i++) { g.save(); g.translate(cx, cy); g.rotate(i * Math.PI / 4); g.fillRect(-r * .16, -r * .95, r * .32, r * .4); g.restore(); }
+  g.beginPath(); g.arc(cx, cy, r * .66, 0, 7); g.fill();
+  g.save(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(cx, cy, r * .28, 0, 7); g.fill(); g.restore();
+}
+
+/* ---------- barra rapida in alto ---------- */
+function topLayout() {
+  const ew = eye.width, eh = eye.height, units = 2.8 + 4 + .3 + 3 * 1.55 + .2;
+  const u = Math.min(eh * .065, ew * .62 / (units * 2 + .6)), pw = u * units, y = eh * .02;
+  const x0 = (ew - (pw * 2 + u * .6)) / 2;
+  return {u, y, h: u * 1.25, pills: [{x: x0, w: pw}, {x: x0 + pw + u * .6, w: pw}]};
+}
+const pillOn = i => G.quick && (i === 0 || G.two);
+function topItems() {
+  const L = topLayout(), u = L.u, out = [];
+  hands.forEach((h, i) => {
+    if (!pillOn(i)) return;
+    let x = L.pills[i].x + u * 2.8; const y = L.y + u * .125;
+    for (let j = 0; j < 4; j++) { const c = h.S.recent[j];
+      if (c) out.push({kind: 'color', key: `q${i}c${c[0]}`, x, y, w: u, h: u, c: c[1], on: h.S.color === c && !h.S.eraser, act: () => pickColor(i, c)}); x += u; }
+    x += u * .3;
+    for (const d of favTools(i)) { out.push({...d, kind: 'btn', key: `q${i}t${d.label}`, x, y, w: u * 1.45, h: u}); x += u * 1.55; }
+  });
+  const ew = eye.width, cs = L.h;
+  out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => { sheet = sheet === 'music' ? null : 'music'; }});
+  out.push({kind: 'icon', icon: 'gear', key: 'qgear', x: ew * .985 - cs, y: L.y, w: cs, h: cs, on: sheet === 'settings', act: () => { sheet = sheet === 'settings' ? null : 'settings'; }});
+  return out;
+}
+const inTop = p => { const L = topLayout(); return p.y >= L.y && p.y <= L.y + L.h && (L.pills.some((q, i) => pillOn(i) && p.x >= q.x && p.x <= q.x + q.w) || !!hit(topItems(), p)); };
+
+/* ---------- schede volanti delle mani (con le tab) ---------- */
+const TABS = () => G.expert ? ['Colori', 'Strumenti', 'Tecniche'] : ['Colori', 'Strumenti'];
+function cardBox(i) {
+  const ew = eye.width, eh = eye.height, L = topLayout();
+  let w = Math.min(ew * .3, eh * .54);
+  const size = w => { const pad = w * .05, cell = (w - pad * 2) / 5, bh = cell * .62, gap = cell * .1, th = cell * .9, tb = cell * .62;
+    const content = Math.max(cell * 3 + bh * 1.2, (bh + gap) * 4 + bh * .9);
+    return {pad, cell, bh, gap, th, tb, content, h: th + tb + pad * 1.6 + content + pad}; };
+  let m = size(w); const maxH = eh * .96 - (L.y + L.h + eh * .04);
+  if (m.h > maxH) { w *= maxH / m.h; m = size(w); }
+  const c = cards[i];
+  if (c.x === null) { c.x = c.side === 'L' ? ew * .02 : ew - w - ew * .02; c.y = L.y + L.h + eh * .04; }
+  c.x = Math.max(0, Math.min(ew - w, c.x)); c.y = Math.max(0, Math.min(eh - m.h, c.y));
+  return {x: c.x, y: c.y + Math.sin(T / 650 + i * 2.1) * eh * .004, w, ...m};
+}
+function cardItems(i) {
+  const b = cardBox(i), out = [], S = hands[i].S, tabs = TABS(), card = cards[i];
+  if (card.tab >= tabs.length) card.tab = 0;
+  out.push({kind: 'close', key: `k${i}x`, x: b.x + b.w - b.th * .95, y: b.y + b.th * .12, w: b.th * .76, h: b.th * .76, act: () => { card.open = false; }});
+  out.push({kind: 'drag', key: `k${i}d`, x: b.x, y: b.y, w: b.w - b.th, h: b.th});
+  const tw = (b.w - b.pad * 2 - b.gap * (tabs.length - 1)) / tabs.length, ty = b.y + b.th + b.pad * .5;
+  tabs.forEach((t, j) => out.push({kind: 'tab', key: `k${i}tab${j}`, label: t, on: card.tab === j, x: b.x + b.pad + j * (tw + b.gap), y: ty, w: tw, h: b.tb, act: () => { card.tab = j; }}));
+  let y = ty + b.tb + b.pad;
+  const tab = tabs[card.tab];
+  if (tab === 'Colori') {
+    if (G.expert) {
+      const hw = (b.w - b.pad * 2 - b.gap) / 2;
+      [1, 2].forEach(t => out.push({kind: 'btn', key: `k${i}tg${t}`, label: t === 1 ? 'Colore 1' : 'Colore 2', sub: t === 1 ? 'principale' : 'outline, ombra, fade',
+        swatch: (t === 1 ? S.color : S.color2)[1], on: S.target === t, x: b.x + b.pad + (t - 1) * (hw + b.gap), y, w: hw, h: b.bh, act: () => { S.target = t; }}));
+      y += b.bh * 1.2;
+    }
+    const cur = G.expert && S.target === 2 ? S.color2 : S.color;
+    COLORS.forEach((c, j) => out.push({kind: 'color', key: `k${i}c${j}`, x: b.x + b.pad + (j % 5) * b.cell, y: y + Math.floor(j / 5) * b.cell, w: b.cell, h: b.cell,
+      c: c[1], on: cur === c && !S.eraser, act: () => pickColor(i, c)}));
+  } else {
+    const list = tab === 'Strumenti' ? toolDefs(i) : techDefs(i), bw = (b.w - b.pad * 2 - b.gap * 3) / 4;
+    list.forEach((d, j) => out.push({...d, kind: 'btn', key: `k${i}${tab}${j}`, x: b.x + b.pad + (j % 4) * (bw + b.gap), y: y + Math.floor(j / 4) * (b.bh + b.gap), w: bw, h: b.bh}));
+  }
+  return out;
+}
+const inCard = (i, p) => { if (!cards[i].open) return false; const b = cardBox(i); return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h; };
+const cardAt = p => [1, 0].find(i => inCard(i, p));
+function openCard(i, side) { const c = cards[i]; c.open = true; c.side = side; c.x = null; c.y = null; if (tut && tut.step === 2) tutNext(); }
+
+/* ---------- disegno dei controlli ---------- */
+function hit(list, p) { return list.find(it => (it.act || it.kind === 'drag') && p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y && p.y <= it.y + it.h); }
+function rr(gc, x, y, w, h, r) { gc.beginPath(); gc.roundRect ? gc.roundRect(x, y, w, h, r) : gc.rect(x, y, w, h); }
+function dwellProg(key, ms) { let p = 0; for (const h of hands) if (h.dwell.key === key && !h.dwell.done) p = Math.max(p, Math.min((T - h.dwell.t) / ms, 1)); return p; }
+function drawItem(it, prog) {
+  if (it.kind === 'icon') {
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2, r = it.w / 2;
+    g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = it.on ? '#c6ff00' : 'rgba(11,11,15,.82)'; g.fill();
+    g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.25)'; g.stroke();
+    if (prog) { g.beginPath(); g.arc(cx, cy, r * .92, -1.571, -1.571 + prog * 6.283); g.strokeStyle = '#fff'; g.lineWidth = r * .12; g.stroke(); }
+    const col = it.on ? '#0b0b0f' : '#fff';
+    if (it.icon === 'gear') drawGear(cx, cy, r * .5, col); else drawNote(cx, cy, r * .55, col);
+    if (it.icon === 'music') { g.beginPath(); g.arc(cx + r * .62, cy - r * .62, r * .17, 0, 7); g.fillStyle = 'rgba(255,255,255,.35)'; g.fill(); }
+    return;
+  }
+  if (it.kind === 'color') {
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2, r = it.w * .36;
+    g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = it.c; g.fill();
+    g.lineWidth = it.on ? r * .22 : r * .08; g.strokeStyle = it.on ? '#c6ff00' : 'rgba(255,255,255,.5)'; g.stroke();
+    if (prog) { g.beginPath(); g.arc(cx, cy, r * 1.3, -1.571, -1.571 + prog * 6.283); g.strokeStyle = '#fff'; g.lineWidth = r * .16; g.stroke(); }
+    return;
+  }
+  if (it.kind === 'tab') {
+    rr(g, it.x, it.y, it.w, it.h, it.h / 2); g.fillStyle = it.on ? '#fff' : 'rgba(255,255,255,.08)'; g.fill();
+    if (prog) { g.save(); g.clip(); g.fillStyle = 'rgba(198,255,0,.5)'; g.fillRect(it.x, it.y, it.w * prog, it.h); g.restore(); }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = it.on ? '#0b0b0f' : '#fff'; g.font = font(it.h * .46, FB);
+    g.fillText(tr(it.label), it.x + it.w / 2, it.y + it.h * .53, it.w * .9); return;
+  }
+  rr(g, it.x, it.y, it.w, it.h, it.h * .2);
+  g.fillStyle = it.on ? '#c6ff00' : it.danger ? 'rgba(255,45,45,.25)' : 'rgba(255,255,255,.1)'; g.fill();
+  if (prog) { g.save(); g.clip(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(it.x, it.y, it.w * prog, it.h); g.restore(); }
+  let tx = it.x + it.w / 2, tw = it.w * .9;
+  if (it.swatch) { const r = it.h * .22; g.beginPath(); g.arc(it.x + it.h * .4, it.y + it.h / 2, r, 0, 7); g.fillStyle = it.swatch; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); tx += it.h * .3; tw -= it.h * .6; }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = it.on ? '#0b0b0f' : '#fff';
+  g.font = font(Math.min(it.h * .3, it.w * .17), FB);
+  g.fillText(tr(it.label), tx, it.y + it.h * (it.sub ? .38 : .52), tw);
+  if (it.sub) { g.globalAlpha = .7; g.font = font(Math.min(it.h * .19, it.w * .12), FS, 500); g.fillText(tr(it.sub), tx, it.y + it.h * .74, tw); g.globalAlpha = 1; }
+}
+function drawCard(i) {
+  const b = cardBox(i), h = hands[i], S = h.S, list = cardItems(i), dragging = hands.some(x => x.drag && x.drag.i === i) || (mouseDrag && mouseDrag.i === i);
+  g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = b.w * (dragging ? .12 : .07); g.shadowOffsetY = b.w * (dragging ? .05 : .03);
+  rr(g, b.x, b.y, b.w, b.h, b.th * .35); g.fillStyle = 'rgba(14,14,20,.92)'; g.fill(); g.restore();
+  rr(g, b.x, b.y, b.w, b.h, b.th * .35); g.lineWidth = dragging ? 4 : 2; g.strokeStyle = dragging ? h.ring : 'rgba(255,255,255,.2)'; g.stroke();
+  g.save(); rr(g, b.x, b.y, b.w, b.th, [b.th * .35, b.th * .35, 0, 0]); g.clip(); g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(b.x, b.y, b.w, b.th); g.restore();
+  g.beginPath(); g.arc(b.x + b.pad + b.th * .22, b.y + b.th / 2, b.th * .2, 0, 7); g.fillStyle = S.eraser ? '#ffb3c7' : S.color[1]; g.fill();
+  g.lineWidth = b.th * .06; g.strokeStyle = h.ring; g.stroke();
+  g.fillStyle = h.ring; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = font(b.th * .55, FT);
+  g.fillText(tr(h.name), b.x + b.pad + b.th * .55, b.y + b.th * .52, b.w * .55);
+  for (let d = 0; d < 3; d++) for (let e = 0; e < 2; e++) { g.beginPath(); g.arc(b.x + b.w * .72 + d * b.th * .16, b.y + b.th * .42 + e * b.th * .16, b.th * .035, 0, 7); g.fillStyle = 'rgba(255,255,255,.5)'; g.fill(); }
+  drawClose(list[0]);
+  for (const it of list.slice(2)) drawItem(it, dwellProg(it.key, it.kind === 'tab' ? dwMs() * .7 : dwMs()));
+  // spiegazione della tecnica o del cap sotto la mano
+  const tab = TABS()[cards[i].tab];
+  if (tab !== 'Colori') {
+    const hov = hands.map(x => x.cursor && list.find(it => it.desc && x.dwell.key === it.key)).find(Boolean);
+    const txt = hov ? hov.desc : tab === 'Tecniche' ? 'Tieni la mano su una tecnica per accenderla o spegnerla.' : null;
+    if (txt) { g.fillStyle = 'rgba(255,255,255,.75)'; g.font = font(b.bh * .26, FS, 500); g.textAlign = 'left'; wrap(tr(txt), b.x + b.pad, b.y + b.h - b.pad - b.bh * .75, b.w - b.pad * 2, b.bh * .32); }
+  }
+}
+function wrap(t, x, y, w, lh) {
+  const words = t.split(' '); let line = '', yy = y;
+  for (const wd of words) { const test = line ? line + ' ' + wd : wd; if (g.measureText(test).width > w && line) { g.fillText(line, x, yy); line = wd; yy += lh; } else line = test; }
+  g.fillText(line, x, yy);
+}
+function drawTabs() {
+  const ew = eye.width, eh = eye.height, tw = eh * .055, th = eh * .26;
+  if (cards[0].open && cards[1].open) return;
+  ['L', 'R'].forEach(side => {
+    const x = side === 'L' ? 0 : ew - tw, prog = dwellProg('open' + side, 350);
+    rr(g, x - (side === 'L' ? 12 : 0), eh / 2 - th / 2, tw + 12, th, tw * .5);
+    g.fillStyle = prog ? `rgba(198,255,0,${.4 + prog * .5})` : 'rgba(11,11,15,.72)'; g.fill();
+    g.save(); g.translate(x + tw / 2, eh / 2); g.rotate(side === 'L' ? -Math.PI / 2 : Math.PI / 2);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(tw * .55, FB);
+    g.fillText('Menu', 0, 0); g.restore();
+  });
+}
+function drawTop() {
+  const L = topLayout(), u = L.u, list = topItems(), eh = eye.height;
+  hands.forEach((h, i) => {
+    if (!pillOn(i)) return;
+    const p = L.pills[i], cy = L.y + L.h / 2;
+    rr(g, p.x, L.y, p.w, L.h, L.h / 2); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill(); g.strokeStyle = h.ring; g.globalAlpha = .5; g.lineWidth = 2; g.stroke(); g.globalAlpha = 1;
+    g.beginPath(); g.arc(p.x + u * .55, cy, u * .3, 0, 7); g.fillStyle = h.S.eraser ? '#ffb3c7' : h.S.color[1]; g.fill(); g.strokeStyle = h.ring; g.lineWidth = 2; g.stroke();
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.font = font(u * .3, FB); g.fillText(tr(h.name), p.x + u * .98, cy - u * .16, u * 1.75);
+    g.globalAlpha = .7; g.font = font(u * .2, FS, 500);
+    g.fillText(h.S.eraser ? tr('Gomma') : `${tr(h.S.color[0])} · ${tr(h.S.cap)}`, p.x + u * .98, cy + u * .2, u * 1.75); g.globalAlpha = 1;
+  });
+  for (const it of list) drawItem(it, dwellProg(it.key, dwMs() * .85));
+  if (u >= eh * .06 && G.quick) {
+    g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.75)'; g.font = font(Math.max(eh * .022, u * .22), FB);
+    L.pills.forEach((p, i) => { if (!pillOn(i)) return; g.fillText(tr('Recenti'), p.x + u * 4.8, L.y + L.h + u * .28); g.fillText(tr('Più usati'), p.x + u * 9.4, L.y + L.h + u * .28); });
+  }
+}
+
+/* ---------- riconoscimento delle mani ---------- */
+function trackHand(now) {
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const res = landmarker.detectForVideo(video, now);
+  const ew = eye.width, eh = eye.height, vw = video.videoWidth, vh = video.videoHeight;
+  const sc = Math.max(ew / vw, eh / vh), ox = (ew - vw * sc) / 2, oy = (eh - vh * sc) / 2;
+  const dets = (res.landmarks || []).slice(0, 2).map((lm, n) => {
+    const pts = lm.map(q => { const x = ox + q.x * vw * sc; return {x: G.mirror ? ew - x : x, y: oy + q.y * vh * sc}; });
+    const th = pts[4], ix = pts[8], ref = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y) || 1;
+    const dw = i => Math.hypot(pts[i].x - pts[0].x, pts[i].y - pts[0].y);
+    const curled = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, m]) => dw(t) < dw(m)).length;
+    const kn = [5, 9, 13, 17].reduce((o, i) => ({x: o.x + pts[i].x / 4, y: o.y + pts[i].y / 4}), {x: 0, y: 0});
+    const hd = res.handednesses?.[n]?.[0];
+    return {pts, curled, ref, raw: curled >= 3 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
+      ratio: Math.hypot(th.x - ix.x, th.y - ix.y) / ref, label: hd?.categoryName || null, score: hd?.score || 0};
+  });
+  if (!G.two) dets.splice(1);
+  lastDets = dets;
+  if (phase === 'calib') { calibrate(dets, now); return; }
+  const pred = hands.map(h => h.cursor ? {x: h.cursor.x + h.vel.x, y: h.cursor.y + h.vel.y} : null);
+  const dist = (i, d) => pred[i] ? Math.hypot(pred[i].x - d.raw.x, pred[i].y - d.raw.y) : eh;
+  const byLabel = d => labelOf && d.label && d.score > .7 ? labelOf.indexOf(d.label) : -1;
+  let pairs = [];
+  if (dets.length === 2) {
+    const a = byLabel(dets[0]), b = byLabel(dets[1]);
+    if (a >= 0 && b >= 0 && a !== b) pairs = [[a, dets[0]], [b, dets[1]]];
+    else pairs = dist(0, dets[0]) + dist(1, dets[1]) <= dist(0, dets[1]) + dist(1, dets[0]) ? [[0, dets[0]], [1, dets[1]]] : [[0, dets[1]], [1, dets[0]]];
+  } else if (dets.length === 1 && !G.two) pairs = [[0, dets[0]]];
+  else if (dets.length === 1) {
+    const d = dets[0], a = byLabel(d), act = hands.map(h => !!h.cursor);
+    if (a >= 0 && d.score > .8) pairs = [[a, d]];
+    else if (act[0] !== act[1]) pairs = [[act[0] ? 0 : 1, d]];
+    else pairs = [[dist(0, d) <= dist(1, d) ? 0 : 1, d]];
+  }
+  const used = new Set();
+  for (const [i, det] of pairs) {
+    const h = hands[i]; used.add(i);
+    h.fist = G.fist && (h.fist ? det.curled >= 3 : det.curled >= 4);
+    const [pIn, pOut] = PINCH[G.pinch];
+    h.pinching = !h.fist && (h.pinching ? det.ratio < pOut : det.ratio < pIn);
+    h.ref = h.ref ? h.ref + (det.ref - h.ref) * .3 : det.ref; if (!h.base) h.base = h.ref;
+    if (!h.cursor || Math.hypot(h.cursor.x - det.raw.x, h.cursor.y - det.raw.y) > eh * .3) { h.cursor = det.raw; h.vel = {x: 0, y: 0}; h.lastW = null; }
+    else { const nx = h.cursor.x + (det.raw.x - h.cursor.x) * .5, ny = h.cursor.y + (det.raw.y - h.cursor.y) * .5;
+      h.vel = {x: (nx - h.cursor.x) * .7, y: (ny - h.cursor.y) * .7}; h.cursor = {x: nx, y: ny}; }
+    h.lastSeen = now;
+  }
+  hands.forEach((h, i) => { if (!used.has(i)) { h.cursor = null; h.pinching = false; h.fist = false; } });
+}
+function calibrate(dets, now) {
+  const need = G.two ? 2 : 1;
+  if (dets.length < need) { calib.since = 0; return; }
+  if (!calib.since) calib.since = now;
+  if (now - calib.since < 1500) return;
+  const s = [...dets].sort((a, b) => a.raw.x - b.raw.x);
+  labelOf = need === 2 && s[0].label && s[1].label && s[0].label !== s[1].label ? [s[0].label, s[1].label] : null;
+  hands.forEach((h, i) => { h.cursor = s[i] ? s[i].raw : null; h.vel = {x: 0, y: 0}; h.pinching = false; h.fist = false; h.ref = h.base = s[i] ? s[i].ref : 0; });
+  phase = 'paint'; say('Mani riconosciute!');
+}
+function drawCalib(now) {
+  const ew = eye.width, eh = eye.height, need = G.two ? 2 : 1;
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, ew, eh);
+  const s = [...lastDets].sort((a, b) => a.raw.x - b.raw.x);
+  s.forEach((d, i) => {
+    g.fillStyle = s.length === need ? hands[i].ring : '#fff';
+    for (const q of d.pts) { g.beginPath(); g.arc(q.x, q.y, eh * .008, 0, 7); g.fill(); }
+    if (s.length === need) { g.font = font(eh * .07, FT); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tr(hands[i].name), d.pts[0].x, d.pts[0].y + eh * .08); }
+  });
+  const prog = calib.since ? Math.min((now - calib.since) / 1500, 1) : 0, cx = ew / 2, cy = eh * .2, r = eh * .06;
+  g.beginPath(); g.arc(cx, cy, r, 0, 7); g.lineWidth = eh * .012; g.strokeStyle = 'rgba(255,255,255,.25)'; g.stroke();
+  if (prog) { g.beginPath(); g.arc(cx, cy, r, -1.571, -1.571 + prog * 6.283); g.strokeStyle = '#c6ff00'; g.stroke(); }
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = font(eh * .04, FB); g.fillText(`${lastDets.length}/${need}`, cx, cy);
+  g.font = font(eh * .085, FT); g.fillStyle = '#c6ff00';
+  g.fillText(tr(lastDets.length < need ? (need === 2 ? 'Mostra tutte e due le mani' : 'Mostra una mano') : 'Ferme così…'), cx, eh * .37, ew * .9);
+  g.fillStyle = '#fff'; g.globalAlpha = .85; g.font = font(eh * .034, FS, 500);
+  g.fillText(tr('Mani aperte e ben in vista davanti alla fotocamera'), cx, eh * .46, ew * .9);
+  g.fillText(tr(vr ? 'Tocca lo schermo per saltare' : 'Clicca per saltare'), cx, eh * .93, ew * .9); g.globalAlpha = 1;
+}
+function dwellOn(h, key, ms, fn) {
+  if (h.dwell.key !== key) h.dwell = {key, t: T, done: false};
+  else if (!h.dwell.done && T - h.dwell.t > ms) { h.dwell.done = true; fn(); }
+}
+const noDwell = h => h.dwell = {key: null, t: 0, done: false};
+
+/* ---------- mouse e tocco ---------- */
+function eyePoint(e) {
+  const r = cv.getBoundingClientRect(), k = cv.width / r.width;
+  let x = (e.clientX - r.left) * k; const y = (e.clientY - r.top) * k;
+  if (vr && x > eye.width) x -= eye.width;
+  return {x, y};
+}
+cv.addEventListener('pointerdown', e => {
+  if (!running) return;
+  if (phase === 'calib') { phase = 'paint'; say('Calibrazione saltata'); return; }
+  if (vr) { recenter(); return; }
+  const p = eyePoint(e), ew = eye.width;
+  if (inSheet(p)) { const it = hit(sheetItems(), p); if (it) it.act(); return; }
+  const q = hit(topItems(), p); if (q) { q.act(); return; }
+  if (inTop(p)) return;
+  const i = cardAt(p);
+  const tI = i === undefined && hit(tutItems(), p); if (tI) { tI.act(); return; }
+  if (i !== undefined) { const it = hit(cardItems(i), p);
+    if (it && it.kind === 'drag') mouseDrag = {i, ox: p.x - cards[i].x, oy: p.y - cards[i].y}; else if (it) it.act(); return; }
+  if (p.x < eye.height * .07 && !cards[0].open) { openCard(0, 'L'); return; }
+  if (p.x > ew - eye.height * .07 && !cards[1].open) { openCard(1, 'R'); return; }
+  touch = p; touch.first = true;
+});
+cv.addEventListener('pointermove', e => {
+  const p = eyePoint(e);
+  if (mouseDrag) { cards[mouseDrag.i].x = p.x - mouseDrag.ox; cards[mouseDrag.i].y = p.y - mouseDrag.oy; }
+  else if (touch) touch = p;
+});
+const endPointer = () => { touch = null; mouseDrag = null; };
+addEventListener('pointerup', endPointer); addEventListener('pointercancel', endPointer);
+
+/* ================================================================
+   CICLO PRINCIPALE
+   ================================================================ */
+function loop(now) {
+  if (!running) return;
+  T = now;
+  trackHand(now);
+  if (phase === 'calib') { drawVideo(g); drawWorld(g); drawCalib(now); present(); return; }
+  const ew = eye.width, eh = eye.height, edge = ew * .08, tItems = topItems(), sprayAt = [], tutI = tutItems();
+
+  hands.forEach((h, k) => {
+    const c = h.cursor;
+    if (!c) { noDwell(h); h.drag = null; h.lastW = null; h.prevPinch = false; return; }
+    const startPinch = h.pinching && !h.prevPinch;
+    h.prevPinch = h.pinching;
+    if (h.drag) { if (h.pinching) { cards[h.drag.i].x = c.x - h.drag.ox; cards[h.drag.i].y = c.y - h.drag.oy; } else h.drag = null; h.lastW = null; return; }
+    if (inSheet(c)) { const it = hit(sheetItems(), c); if (it && !h.fist) dwellOn(h, it.key, dwMs(), it.act); else noDwell(h); h.lastW = null; return; }
+    const i = cardAt(c);
+    if (i !== undefined) {
+      const it = hit(cardItems(i), c);
+      if (h.fist) noDwell(h);
+      else if (it && it.kind === 'drag') { noDwell(h); if (startPinch) h.drag = {i, ox: c.x - cards[i].x, oy: c.y - cards[i].y}; }
+      else if (it) dwellOn(h, it.key, it.kind === 'tab' ? dwMs() * .7 : dwMs(), it.act); else noDwell(h);
+      h.lastW = null; return;
+    }
+    if (inTop(c)) { const it = hit(tItems, c); if (it && !h.fist) dwellOn(h, it.key, dwMs() * .85, it.act); else noDwell(h); h.lastW = null; return; }
+    const ti = hit(tutI, c); if (ti && !h.fist) { dwellOn(h, ti.key, dwMs(), ti.act); return; }
+    if (h.fist) { noDwell(h); sprayAt.push([c, h, true, false]); return; }
+    if (!h.pinching && c.x < edge && !cards[k].open) { dwellOn(h, 'openL', 350, () => openCard(k, 'L')); return; }
+    if (!h.pinching && c.x > ew - edge && !cards[k].open) { dwellOn(h, 'openR', 350, () => openCard(k, 'R')); return; }
+    noDwell(h);
+    if (h.pinching) sprayAt.push([c, h, false, startPinch]); else h.lastW = null;
+  });
+  if (touch) { sprayAt.push([touch, touchSrc, false, !!touch.first]); touch.first = false; } else touchSrc.lastW = null;
+  if (sprayAt.length && !wasSpraying) saveUndo();
+  wasSpraying = sprayAt.length > 0;
+  for (const [c, src, fist, first] of sprayAt) spray(c.x, c.y, src, fist, first);
+  if (tut) {   // avanzamento del tutorial con i gesti
+    if (tut.step === 0 && sprayAt.some(s => !s[2])) { if (++tut.n >= 40) tutNext(); }
+    else if (tut.step === 1 && sprayAt.some(s => s[2])) { if (++tut.n >= 40) tutNext(); }
+  }
+  growDrips();
+
+  drawVideo(g); drawWorld(g);
+  drawTop(); drawTabs(); drawTut();
+  for (const i of [0, 1]) if (cards[i].open) drawCard(i);
+  drawSheet();
+
+  hands.forEach(h => {
+    const c = h.cursor; if (!c) return;
+    const S = h.S, er = S.eraser || h.fist, r = er ? eraserDeg(S) * ew / FOV : Math.max(eh * .018, CAPS[S.cap].r * distMult(h) * ew / FOV * .5);
+    if (er) g.setLineDash([eh * .012, eh * .01]);
+    if (h.fist) { g.beginPath(); g.arc(c.x, c.y, r, 0, 7); g.fillStyle = 'rgba(255,179,199,.25)'; g.fill(); }
+    g.beginPath(); g.arc(c.x, c.y, r, 0, 7); g.lineWidth = eh * .006; g.strokeStyle = h.ring; g.stroke(); g.setLineDash([]);
+    if (h.pinching && !S.eraser && !h.drag && cardAt(c) === undefined) { g.globalAlpha = .6; g.fillStyle = S.glint ? '#fff' : S.color[1]; g.fill(); g.globalAlpha = 1; }
+    g.fillStyle = h.ring; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(eh * .032, FB);
+    g.fillText((h === hands[0] ? '1' : '2') + (h.fist ? ' · ' + tr('Gomma').toLowerCase() : S.glint ? ' ✦' : ''), c.x, c.y + r + eh * .035);
+  });
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tAge = now - toast.t, nHands = hands.filter(h => h.cursor).length;
+  if (toast.txt && tAge < 1600) {
+    g.globalAlpha = Math.min(1, (1600 - tAge) / 300); g.font = font(eh * .04, FB);
+    const tw = g.measureText(toast.txt).width + eh * .07, ty = tut ? eh * .1 + topLayout().h : eh * .86;
+    rr(g, ew / 2 - tw / 2, ty, tw, eh * .075, eh * .0375); g.fillStyle = '#c6ff00'; g.fill();
+    g.fillStyle = '#0b0b0f'; g.fillText(toast.txt, ew / 2, ty + eh * .04); g.globalAlpha = 1;
+  } else if (landmarker && G.hints && !tut) {
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.font = font(eh * .034, FS, 600);
+    g.fillText(nHands ? `${tr('Mani riconosciute')}: ${nHands} ${tr('di')} ${G.two ? 2 : 1}` : tr('Mostra le mani alla fotocamera'), ew / 2, eh * .94);
+  }
+  present();
+}
+function present() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(eye, 0, 0);
+  if (vr) { ctx.drawImage(eye, eye.width, 0); ctx.fillRect(eye.width - 2, 0, 4, cv.height); }
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

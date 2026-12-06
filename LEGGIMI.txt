@@ -1,0 +1,34 @@
+KEYGRAFFITI — come metterla sul telefono Android
+================================================
+
+Cosa c'è in questa cartella
+- index.html ............ l'app
+- manifest.webmanifest .. nome, icona e colori dell'app (serve per installarla)
+- sw.js ................. fa aprire l'app più velocemente e anche con poca rete
+- icons/ ................ icone dell'app
+- fonts/ ................ i font street (Sedgwick Ave Display e Permanent Marker, licenze libere)
+
+PASSO 1 — Mettila online (gratis, 5 minuti)
+1. Dal computer vai su app.netlify.com/drop (crea un account gratuito se te lo chiede).
+2. Trascina sulla pagina TUTTA la cartella dell'app (non il file zip, la cartella già estratta).
+3. Netlify ti dà un indirizzo tipo https://nome-a-caso.netlify.app
+   Dalle impostazioni del sito ("Site configuration" > "Change site name") puoi cambiarlo,
+   per esempio in https://keygraffiti-tuonome.netlify.app
+
+PASSO 2 — Installala sul telefono come app (gratis)
+1. Sul telefono apri quell'indirizzo con Google Chrome.
+2. Tocca i tre puntini in alto a destra > "Installa app" (su alcuni telefoni: "Aggiungi a schermata Home" > "Installa").
+3. Ora c'è l'icona della bomboletta nella schermata Home: si apre a schermo intero, come un'app vera.
+4. La prima volta concedi l'accesso alla fotocamera e ai sensori di movimento.
+
+PASSO 3 (facoltativo) — Farne un file APK o metterla sul Play Store
+1. Vai su pwabuilder.com, incolla l'indirizzo Netlify e premi "Start".
+2. Scegli "Package for stores" > "Android" e scarica il pacchetto: dentro ci sono l'APK
+   e un file assetlinks.json.
+3. Crea nella cartella dell'app una cartella ".well-known", mettici dentro assetlinks.json
+   e ricarica la cartella su Netlify (serve a far sparire la barra del browser nell'app).
+4. Per il Play Store serve un account sviluppatore Google (25 dollari una volta sola) e,
+   per gli account personali nuovi, un periodo di test con altre persone prima della pubblicazione.
+
+Per aggiornare l'app: modifica i file e ritrascina la cartella su Netlify (sezione "Deploys").
+Il telefono prende la nuova versione alla prossima apertura.
