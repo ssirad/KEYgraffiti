@@ -207,7 +207,17 @@ const EN = {
   'Porta una mano al bordo dello schermo e aspetta: si apre la tua scheda': 'Move a hand to the edge of the screen and wait: your card opens',
   'Tieni la mano ferma su un colore per sceglierlo': 'Hold your hand still on a color to pick it',
   'Apri la scheda Tecniche e accendi una tecnica': 'Open the Techniques tab and turn on a technique',
-  'Ora sei pronto. Buon divertimento!': 'Now you are ready. Have fun!'};
+  'Ora sei pronto. Buon divertimento!': 'Now you are ready. Have fun!',
+  'Muro': 'Wall', 'scegli le parti': 'pick the parts', 'Stencil': 'Stencil', 'attivo': 'on', 'spento': 'off', 'nessuna parte': 'no parts',
+  'Stencil attivo': 'Stencil on', 'Stencil spento': 'Stencil off', 'Trova muro': 'Find wall', 'la parte più grande': 'the biggest part',
+  'Togli tutto': 'Clear all', 'Fatto': 'Done', 'torna a dipingere': 'back to painting', 'Parti del muro': 'Wall parts',
+  'Parte aggiunta': 'Part added', 'Parte tolta': 'Part removed', 'Qui non trovo una parte del muro': 'No wall part here',
+  'Muro trovato': 'Wall found', 'Non trovo il muro: inquadralo meglio': 'Can’t find the wall: frame it better', 'Parti tolte': 'Parts cleared',
+  'Nessuna parte scelta: dipingi ovunque': 'No parts picked: paint anywhere',
+  'Pizzica una parte del muro per sceglierla o toglierla': 'Pinch a part of the wall to pick or remove it',
+  'Tocca una parte del muro per sceglierla o toglierla': 'Tap a part of the wall to pick or remove it',
+  'Tasto del visore: sceglie la parte al centro (il mirino)': 'Headset button: picks the part in the center (the crosshair)',
+  'Lo spray resterà solo dentro le parti scelte': 'The spray will stay inside the picked parts'};
 const tr = t => G.lang === 'en' ? (EN[t] ?? t) : t;
 function applyLang() {
   document.documentElement.lang = G.lang;
@@ -459,25 +469,220 @@ function screenToWorld(px, py) {
   const lx = x * c + y * s, ly = -x * s + y * c;   // tolgo l'inclinazione del telefono
   return {x: mod((viewYaw() + lx / ppd) * DEG, world.width), y: (75 - viewPitch() + ly / ppd) * DEG};
 }
-function drawWorld(gc) {
+function viewBox() {   // il pezzo di mondo che si vede adesso: (sx, sy, sw, sh) nel mondo → rettangolo bw×bh ruotato al centro dello schermo
   const W = world.width, dw = eye.width, dh = eye.height, ppd = dw / FOV;
   const ca = Math.abs(Math.cos(roll)), sa = Math.abs(Math.sin(roll)), bw = dw * ca + dh * sa, bh = dw * sa + dh * ca;   // area da coprire col telefono inclinato
-  const sw = bw / ppd * DEG, sh = bh / ppd * DEG, sx = mod(viewYaw() * DEG - sw / 2, W), sy = (75 - viewPitch()) * DEG - sh / 2;
+  const sw = bw / ppd * DEG, sh = bh / ppd * DEG;
+  return {W, dw, dh, bw, bh, sw, sh, sx: mod(viewYaw() * DEG - sw / 2, W), sy: (75 - viewPitch()) * DEG - sh / 2};
+}
+function drawWorld(gc, src = world) {   // src: il muro dipinto, oppure un livello grande come il mondo (anche a risoluzione ridotta)
+  const {W, dw, dh, bw, bh, sw, sh, sx, sy} = viewBox(), k = src.width / W;
   const y0 = Math.max(0, sy), y1 = Math.min(world.height, sy + sh); if (y1 <= y0) return;
   const dy = (y0 - sy) / sh * bh, dhh = (y1 - y0) / sh * bh;
   gc.save(); gc.translate(dw / 2, dh / 2); gc.rotate(roll); gc.translate(-bw / 2, -bh / 2);
-  if (sx + sw <= W) gc.drawImage(world, sx, y0, sw, y1 - y0, 0, dy, bw, dhh);
+  if (sx + sw <= W) gc.drawImage(src, sx * k, y0 * k, sw * k, (y1 - y0) * k, 0, dy, bw, dhh);
   else { const w1 = W - sx, d1 = bw * w1 / sw;
-    gc.drawImage(world, sx, y0, w1, y1 - y0, 0, dy, Math.ceil(d1) + 1, dhh);
-    gc.drawImage(world, 0, y0, sw - w1, y1 - y0, Math.floor(d1), dy, bw - Math.floor(d1), dhh); }
+    gc.drawImage(src, sx * k, y0 * k, w1 * k, (y1 - y0) * k, 0, dy, Math.ceil(d1) + 1, dhh);
+    gc.drawImage(src, 0, y0 * k, (sw - w1) * k, (y1 - y0) * k, Math.floor(d1), dy, bw - Math.floor(d1), dhh); }
   gc.restore();
 }
+function camFit() {   // come il video riempie lo schermo (ritagliato, senza bande nere)
+  const ew = eye.width, eh = eye.height, vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(ew / vw, eh / vh);
+  return {ew, eh, x: (ew - vw * sc) / 2, y: (eh - vh * sc) / 2, w: vw * sc, h: vh * sc};
+}
+function drawCam(gc, src) {   // disegna sullo schermo un'immagine allineata alla fotocamera (il video o un livello calcolato dal video)
+  const f = camFit(); gc.save(); if (G.mirror) { gc.translate(f.ew, 0); gc.scale(-1, 1); }
+  gc.drawImage(src, f.x, f.y, f.w, f.h); gc.restore();
+}
 function drawVideo(gc) {
-  const ew = eye.width, eh = eye.height;
-  if (!video.videoWidth) { gc.fillStyle = '#000'; gc.fillRect(0, 0, ew, eh); return; }
-  const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(ew / vw, eh / vh);
-  gc.save(); if (G.mirror) { gc.translate(ew, 0); gc.scale(-1, 1); }
-  gc.drawImage(video, (ew - vw * sc) / 2, (eh - vh * sc) / 2, vw * sc, vh * sc); gc.restore();
+  if (!video.videoWidth) { gc.fillStyle = '#000'; gc.fillRect(0, 0, eye.width, eye.height); return; }
+  drawCam(gc, video);
+}
+
+/* ---------- muro vero: trova le parti del muro nella fotocamera e le usa come stencil ----------
+   La fotocamera del telefono non misura la profondità: le parti si riconoscono dal colore (intonaco, mattoni,
+   porta, finestra, zoccolo…). Quelle scelte diventano una zona fissata nel mondo e lo spray resta lì dentro,
+   come con il nastro da carrozziere. */
+const zone = document.createElement('canvas'); zone.width = world.width; zone.height = world.height;
+const zg = zone.getContext('2d');
+const zoneLine = document.createElement('canvas'); zoneLine.width = world.width / 2; zoneLine.height = world.height / 2;   // bordo della zona, per vederla mentre dipingi
+const zl = zoneLine.getContext('2d'), zoneTmp = document.createElement('canvas'); zoneTmp.width = zoneLine.width; zoneTmp.height = zoneLine.height;
+let zoneHas = false, zoneOn = false, mrect = null, clipNow = false;
+const WS = {w: 112, h: 0, cv: null, cx: null, ov: null, lab: null, rc: {}, t: 0};
+const PART_RGB = [[255, 43, 214], [0, 199, 255], [255, 179, 0], [124, 77, 255], [0, 230, 118], [255, 82, 82], [24, 255, 255], [255, 145, 0], [255, 255, 255], [160, 160, 255]];
+const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+function segmentWall() {
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw || video.readyState < 2) return;
+  const W = WS.w, H = Math.max(8, Math.round(W * vh / vw)), N = W * H;
+  if (!WS.cv || WS.h !== H) { WS.cv = mkCanvas(W, H); WS.cx = WS.cv.getContext('2d', {willReadFrequently: true}); WS.ov = mkCanvas(W, H); WS.h = H; }
+  WS.cx.drawImage(video, 0, 0, W, H);
+  const d = WS.cx.getImageData(0, 0, W, H).data;
+  // tre canali: luce (pesa poco, così le ombre morbide non spezzano il muro) e due di colore
+  const f = [new Float32Array(N), new Float32Array(N), new Float32Array(N)], tmp = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2];
+    f[0][i] = (r * .3 + gg * .59 + b * .11) * .5; f[1][i] = r - gg; f[2][i] = (r + gg) / 2 - b; }
+  // sfocatura: fughe dei mattoni, grana dell'intonaco e rumore della fotocamera non contano
+  for (const a of f) for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = x > 0 ? a[i - 1] : a[i], r = x < W - 1 ? a[i + 1] : a[i]; tmp[i] = (l + a[i] + r) / 3; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, u = y > 0 ? tmp[i - W] : tmp[i], dn = y < H - 1 ? tmp[i + W] : tmp[i]; a[i] = (u + tmp[i] + dn) / 3; }
+  }
+  // le mani non sono muro: le salto, poi le riempio con la parte che hanno intorno
+  const hand = new Uint8Array(N), boxes = [];
+  for (const det of lastDets) if (det.box) {
+    const [x0, y0, x1, y1] = det.box, mx = (x1 - x0) * .2 + .02, my = (y1 - y0) * .2 + .02;
+    const b = [Math.max(0, Math.floor((x0 - mx) * W)), Math.max(0, Math.floor((y0 - my) * H)), Math.min(W, Math.ceil((x1 + mx) * W)), Math.min(H, Math.ceil((y1 + my) * H))];
+    for (let y = b[1]; y < b[3]; y++) for (let x = b[0]; x < b[2]; x++) hand[y * W + x] = 1;
+    boxes.push(b);
+  }
+  // unisco i punti vicini che si somigliano, ma solo se anche le due zone intere si somigliano (così il muro non "cola" sul pavimento)
+  const par = new Int32Array(N), cnt = new Float32Array(N), s = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
+  for (let i = 0; i < N; i++) { par[i] = i; cnt[i] = 1; s[0][i] = f[0][i]; s[1][i] = f[1][i]; s[2][i] = f[2][i]; }
+  const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  const join = (i, j) => {
+    if (hand[i] || hand[j] || Math.abs(f[0][i] - f[0][j]) + Math.abs(f[1][i] - f[1][j]) + Math.abs(f[2][i] - f[2][j]) > 7) return;
+    let a = find(i), b = find(j); if (a === b) return;
+    if (Math.abs(s[0][a] / cnt[a] - s[0][b] / cnt[b]) + Math.abs(s[1][a] / cnt[a] - s[1][b] / cnt[b]) + Math.abs(s[2][a] / cnt[a] - s[2][b] / cnt[b]) > 22) return;
+    if (cnt[a] < cnt[b]) [a, b] = [b, a];
+    par[b] = a; cnt[a] += cnt[b]; for (const c of s) c[a] += c[b];
+  };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x < W - 1) join(i, i + 1); if (y < H - 1) join(i, i + W); }
+  // tengo solo le parti abbastanza grandi (al massimo 10), dalla più grande
+  const root = new Int32Array(N), sizes = new Map();
+  for (let i = 0; i < N; i++) { if (hand[i]) { root[i] = -1; continue; } const r = find(i); root[i] = r; sizes.set(r, (sizes.get(r) || 0) + 1); }
+  const keep = [...sizes].filter(([, n]) => n >= N * .02).sort((a, b) => b[1] - a[1]).slice(0, PART_RGB.length), id = new Map(keep.map(([r], k) => [r, k]));
+  let lab = new Int8Array(N).fill(-1);
+  for (let i = 0; i < N; i++) if (root[i] >= 0 && id.has(root[i])) lab[i] = id.get(root[i]);
+  for (let pass = 0; pass < 3; pass++) {   // i bordi sfocati e le macchioline vanno alla parte accanto
+    const nl = lab.slice();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (lab[i] >= 0 || hand[i]) continue;
+      const n = x > 0 && lab[i - 1] >= 0 ? lab[i - 1] : x < W - 1 && lab[i + 1] >= 0 ? lab[i + 1] : y > 0 && lab[i - W] >= 0 ? lab[i - W] : y < H - 1 && lab[i + W] >= 0 ? lab[i + W] : -1;
+      if (n >= 0) nl[i] = n; }
+    lab = nl;
+  }
+  for (const [x0, y0, x1, y1] of boxes) {   // dietro la mano c'è quasi sempre la parte che la circonda
+    const c = new Map(); let tot = 0;
+    const look = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H) return; tot++; const l = lab[y * W + x]; if (l >= 0) c.set(l, (c.get(l) || 0) + 1); };
+    for (let x = x0; x < x1; x++) { look(x, y0 - 1); look(x, y1); }
+    for (let y = y0; y < y1; y++) { look(x0 - 1, y); look(x1, y); }
+    let best = -1, bn = 0; for (const [l, n] of c) if (n > bn) { best = l; bn = n; }
+    if (best >= 0 && bn >= tot * .6) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (lab[y * W + x] < 0) lab[y * W + x] = best;
+  }
+  WS.lab = lab; WS.rc = {};
+  // livello colorato con le parti: bordo pieno, interno leggero
+  const ox = WS.ov.getContext('2d'), im = ox.createImageData(W, H), o = im.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = lab[i]; if (l < 0) continue;
+    const edge = (x > 0 && lab[i - 1] !== l) || (x < W - 1 && lab[i + 1] !== l) || (y > 0 && lab[i - W] !== l) || (y < H - 1 && lab[i + W] !== l), c = PART_RGB[l];
+    o[i * 4] = c[0]; o[i * 4 + 1] = c[1]; o[i * 4 + 2] = c[2]; o[i * 4 + 3] = edge ? 230 : 55; }
+  ox.putImageData(im, 0, 0);
+}
+function morph(m, W, H, grow) {   // grow: allarga di un punto; altrimenti restringe (i bordi dell'immagine non contano)
+  const o = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = grow ? 0 : 1;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const q = m[yy * W + xx]; if (grow && q) v = 1; else if (!grow && !q) v = 0; }
+    o[y * W + x] = v; }
+  return o;
+}
+function regionCanvas(l, grow = false) {   // una parte come maschera, con i buchetti (prese, crepe) riempiti; grow: un punto in più sul bordo (niente fessure tra due parti scelte)
+  const key = l + (grow ? '+' : ''); if (WS.rc[key]) return WS.rc[key];
+  const W = WS.w, H = WS.h, m = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) m[i] = WS.lab[i] === l ? 1 : 0;
+  let cl = morph(morph(m, W, H, true), W, H, false); if (grow) cl = morph(cl, W, H, true);
+  const c = mkCanvas(W, H), x = c.getContext('2d'), im = x.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) if (cl[i]) { im.data[i * 4] = 198; im.data[i * 4 + 1] = 255; im.data[i * 4 + 2] = 0; im.data[i * 4 + 3] = 255; }
+  x.putImageData(im, 0, 0); return WS.rc[key] = c;
+}
+function partAt(p) {   // la parte del muro sotto un punto dello schermo (-1 se nessuna)
+  if (!WS.lab || !video.videoWidth) return -1;
+  const f = camFit(), x = Math.floor(((G.mirror ? f.ew - p.x : p.x) - f.x) / f.w * WS.w), y = Math.floor((p.y - f.y) / f.h * WS.h);
+  return x >= 0 && y >= 0 && x < WS.w && y < WS.h ? WS.lab[y * WS.w + x] : -1;
+}
+function stampZone(l, add) {   // porta la parte dalla fotocamera al mondo, nella posizione che ha adesso davanti a te
+  const scr = mkCanvas(eye.width, eye.height), v = viewBox();
+  drawCam(scr.getContext('2d'), regionCanvas(l, add));   // togliendo una parte non intacco il bordo di quelle vicine
+  zg.save(); zg.globalCompositeOperation = add ? 'source-over' : 'destination-out';
+  for (const o of [0, -v.W, v.W]) {
+    zg.save(); zg.translate(v.sx + o, v.sy); zg.scale(v.sw / v.bw, v.sh / v.bh); zg.translate(v.bw / 2, v.bh / 2); zg.rotate(-roll); zg.translate(-v.dw / 2, -v.dh / 2);
+    zg.drawImage(scr, 0, 0); zg.restore();
+  }
+  zg.restore(); zoneChanged();
+}
+function zoneChanged() {
+  const w = zoneLine.width, h = zoneLine.height, t = zoneTmp.getContext('2d'), sh = [[3, 0], [-3, 0], [0, 3], [0, -3]];
+  t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, w, h); t.drawImage(zone, 0, 0, w, h);   // zona ristretta di 3 punti…
+  t.globalCompositeOperation = 'destination-in'; for (const [dx, dy] of sh) t.drawImage(zone, dx, dy, w, h);
+  zl.globalCompositeOperation = 'source-over'; zl.clearRect(0, 0, w, h); zl.drawImage(zone, 0, 0, w, h);   // …tolta dalla zona intera: resta il bordo
+  zl.globalCompositeOperation = 'destination-out'; zl.drawImage(zoneTmp, 0, 0);
+  zl.globalCompositeOperation = 'source-in'; zl.fillStyle = '#c6ff00'; zl.fillRect(0, 0, w, h); zl.globalCompositeOperation = 'source-over';
+  const s = mkCanvas(180, 75), sx = s.getContext('2d', {willReadFrequently: true}); sx.drawImage(zone, 0, 0, 180, 75);
+  const px = sx.getImageData(0, 0, 180, 75).data; zoneHas = false; for (let i = 3; i < px.length; i += 4) if (px[i] > 20) { zoneHas = true; break; }
+  if (!zoneHas) zoneOn = false;
+}
+function toggleAt(p) {
+  const l = partAt(p); if (l < 0) { say('Qui non trovo una parte del muro'); return; }
+  const w = screenToWorld(p.x, p.y), y = Math.max(0, Math.min(world.height - 1, Math.floor(w.y)));
+  const inside = zg.getImageData(Math.floor(w.x), y, 1, 1).data[3] > 128;
+  stampZone(l, !inside); say(inside ? 'Parte tolta' : 'Parte aggiunta'); buzz();
+}
+function findWall() {   // il muro è la parte più grande al centro di quello che guardi
+  if (!WS.lab) { say('Non trovo il muro: inquadralo meglio'); return; }
+  const W = WS.w, H = WS.h, c = new Map();
+  for (let y = Math.floor(H * .2); y < H * .8; y++) for (let x = Math.floor(W * .2); x < W * .8; x++) { const l = WS.lab[y * W + x]; if (l >= 0) c.set(l, (c.get(l) || 0) + 1); }
+  let best = -1, bn = 0; for (const [l, n] of c) if (n > bn) { best = l; bn = n; }
+  if (best < 0 || bn < W * H * .1) { say('Non trovo il muro: inquadralo meglio'); return; }
+  stampZone(best, true); say('Muro trovato'); buzz();
+}
+function clearZone() { zg.clearRect(0, 0, zone.width, zone.height); zoneChanged(); say('Parti tolte'); }
+function startWall() {
+  if (!video.videoWidth) return;
+  phase = 'wall'; WS.t = 0; WS.lab = null; sheet = null; cards[0].open = cards[1].open = false;
+  for (const h of hands) { h.drag = null; noDwell(h); }
+}
+function endWall() { phase = 'paint'; zoneOn = zoneHas; say(zoneOn ? 'Stencil attivo' : 'Nessuna parte scelta: dipingi ovunque'); }
+function wallItems() {
+  const ew = eye.width, eh = eye.height, bw = Math.min(ew * .22, eh * .42), bh = bw * .34, gap = bw * .08, x0 = (ew - (bw * 3 + gap * 2)) / 2, y = eh * .03;
+  return [['Trova muro', 'la parte più grande', findWall], ['Togli tutto', 'nessuna parte', clearZone], ['Fatto', 'torna a dipingere', endWall]]
+    .map(([label, sub, act], j) => ({kind: 'btn', key: 'wall' + j, label, sub, on: j === 2, x: x0 + j * (bw + gap), y, w: bw, h: bh, act}));
+}
+function wallFrame(now) {   // schermata "Parti del muro": la fotocamera con le parti colorate, si scelgono col pizzico
+  if (now - WS.t > 140) { WS.t = now; segmentWall(); }
+  const ew = eye.width, eh = eye.height, items = wallItems();
+  drawVideo(g); drawWorld(g);
+  g.globalAlpha = .35; drawWorld(g, zone); g.globalAlpha = 1;   // parti già scelte, in verde
+  if (WS.lab) drawCam(g, WS.ov);
+  const pts = hands.filter(h => h.cursor).map(h => h.cursor); if (vr) pts.push({x: ew / 2, y: eh / 2});
+  for (const p of pts) { const l = partAt(p); if (l >= 0) { g.globalAlpha = .3; drawCam(g, regionCanvas(l)); g.globalAlpha = 1; } }
+  hands.forEach(h => {
+    const c = h.cursor; if (!c) { noDwell(h); h.prevPinch = false; return; }
+    const start = h.pinching && !h.prevPinch; h.prevPinch = h.pinching;
+    const it = hit(items, c);
+    if (it) { if (!h.fist) dwellOn(h, it.key, dwMs(), it.act); else noDwell(h); return; }
+    noDwell(h); if (start) toggleAt(c);
+  });
+  const b = items[0], last = items[2];
+  rr(g, b.x - eh * .015, b.y - eh * .015, last.x + last.w - b.x + eh * .03, b.h + eh * .03, eh * .03); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill();
+  for (const it of items) drawItem(it, dwellProg(it.key, dwMs()));
+  if (vr) { g.strokeStyle = '#fff'; g.lineWidth = eh * .005; const k = eh * .025;   // mirino per il tasto del visore
+    g.beginPath(); g.moveTo(ew / 2 - k, eh / 2); g.lineTo(ew / 2 + k, eh / 2); g.moveTo(ew / 2, eh / 2 - k); g.lineTo(ew / 2, eh / 2 + k); g.stroke(); }
+  hands.forEach(h => { if (!h.cursor) return; g.beginPath(); g.arc(h.cursor.x, h.cursor.y, eh * .025, 0, 7); g.lineWidth = eh * .006; g.strokeStyle = h.ring; g.stroke();
+    if (h.pinching) { g.globalAlpha = .5; g.fillStyle = '#c6ff00'; g.fill(); g.globalAlpha = 1; } });
+  const lines = [landmarker ? 'Pizzica una parte del muro per sceglierla o toglierla' : 'Tocca una parte del muro per sceglierla o toglierla',
+    vr ? 'Tasto del visore: sceglie la parte al centro (il mirino)' : 'Lo spray resterà solo dentro le parti scelte'];
+  const bw = Math.min(ew * .9, eh * 1.4), by = eh * .8;
+  rr(g, (ew - bw) / 2, by, bw, eh * .15, eh * .03); g.fillStyle = 'rgba(11,11,15,.82)'; g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#c6ff00'; g.font = font(eh * .036, FB); g.fillText(tr(lines[0]), ew / 2, by + eh * .05, bw * .94);
+  g.fillStyle = '#fff'; g.font = font(eh * .028, FS, 500); g.fillText(tr(lines[1]), ew / 2, by + eh * .105, bw * .94);
+  drawToast(now);
+}
+function applyZone() {   // dopo ogni fotogramma: fuori dallo stencil torna com'era prima del tratto
+  if (!mrect) return; const [x0, y0, x1, y1] = mrect; mrect = null; if (!zoneOn) return;
+  const w = x1 - x0, h = y1 - y0, A = applyZone.a || (applyZone.a = mkCanvas(1, 1)), B = applyZone.b || (applyZone.b = mkCanvas(1, 1));
+  for (const c of [A, B]) if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
+  const a = A.getContext('2d'), b = B.getContext('2d');
+  a.globalCompositeOperation = b.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, w, h); b.clearRect(0, 0, w, h);
+  a.drawImage(world, x0, y0, w, h, 0, 0, w, h); a.globalCompositeOperation = 'destination-in'; a.drawImage(zone, x0, y0, w, h, 0, 0, w, h);
+  b.drawImage(base, x0, y0, w, h, 0, 0, w, h); b.globalCompositeOperation = 'destination-out'; b.drawImage(zone, x0, y0, w, h, 0, 0, w, h);
+  wg.clearRect(x0, y0, w, h); wg.drawImage(B, 0, 0, w, h, x0, y0, w, h); wg.drawImage(A, 0, 0, w, h, x0, y0, w, h);
 }
 
 /* ---------- bombolette, gomma, tecniche ---------- */
@@ -488,6 +693,7 @@ function markDirty(x0, y0, x1, y1) {
   x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(world.width, Math.ceil(x1)); y1 = Math.min(world.height, Math.ceil(y1));
   if (x1 <= x0 || y1 <= y0) return;
   dirty = dirty ? [Math.min(dirty[0], x0), Math.min(dirty[1], y0), Math.max(dirty[2], x1), Math.max(dirty[3], y1)] : [x0, y0, x1, y1];
+  if (clipNow) mrect = mrect ? [Math.min(mrect[0], x0), Math.min(mrect[1], y0), Math.max(mrect[2], x1), Math.max(mrect[3], y1)] : [x0, y0, x1, y1];   // vernice: va tagliata dallo stencil
 }
 function syncBase() {   // copia nella base quello che è cambiato fuori da un tratto (es. colature)
   if (!dirty) return; const [x0, y0, x1, y1] = dirty;
@@ -561,7 +767,7 @@ function spray(px, py, src, fist, first) {
   const S = src.S, p = screenToWorld(px, py), cap = CAPS[S.cap], m = distMult(src), k = PRESS[S.press];
   const mode = fist || S.eraser ? 'e' : S.glint ? 'g' : 's';
   if (src.lastMode !== mode) src.lastW = null;
-  src.lastMode = mode;
+  src.lastMode = mode; clipNow = mode !== 'e';   // la gomma cancella anche fuori dallo stencil
   if (mode === 'e') { erase(S, p, src.lastW); src.lastW = p; return; }
   if (mode === 'g') { if (first) glint(p, cap.r * DEG); src.lastW = p; return; }
   const prevW = src.lastW;
@@ -609,6 +815,7 @@ function spray(px, py, src, fist, first) {
   }
 }
 function growDrips() {
+  clipNow = true;
   for (const d of drips) { const w = d.w * (1 - .6 * d.len / d.max);
     wg.fillStyle = d.c; wg.globalAlpha = .55; wg.beginPath(); wg.arc(d.x, d.y + d.len, w / 2, 0, 7); wg.fill(); markDirty(d.x - w, d.y + d.len - w, d.x + w, d.y + d.len + w); d.len += .35; }
   wg.globalAlpha = 1; drips = drips.filter(d => d.len < d.max);
@@ -688,6 +895,8 @@ function toolDefs(i) {
     {label: 'Misura gomma', sub: S.esize || 'Media', fn: () => { const k = Object.keys(ERASER); S.esize = k[(k.indexOf(S.esize || 'Media') + 1) % k.length]; say(`${who}: ${tr('Misura gomma')} ${tr(S.esize)}`); }},
     ...Object.keys(PRESS).map(k => ({label: k, sub: 'pressione', on: S.press === k, fn: () => { S.press = k; say(`${who}: ${tr('pressione')} ${tr(k)}`); }})),
     {label: 'Colature', sub: S.drips ? 'attive' : 'spente', on: S.drips, fn: () => { S.drips = !S.drips; say(`${who}: ${tr('Colature')} ${tr(S.drips ? 'attive' : 'spente')}`); }},
+    {label: 'Muro', sub: 'scegli le parti', fn: startWall},
+    {label: 'Stencil', sub: zoneOn ? 'attivo' : zoneHas ? 'spento' : 'nessuna parte', on: zoneOn, fn: () => { if (!zoneHas) { startWall(); return; } zoneOn = !zoneOn; say(zoneOn ? 'Stencil attivo' : 'Stencil spento'); }},
     {label: 'Annulla', sub: undo.length + ' ' + tr('passi'), fn: doUndo},
     {label: 'Foto', sub: 'salva', fn: photo},
     {label: rec ? 'Stop' : 'Registra', sub: rec ? 'salva il video' : 'video', on: !!rec, fn: toggleRec},
@@ -1315,6 +1524,10 @@ function eyePoint(e) {
 cv.addEventListener('pointerdown', e => {
   if (!running) return;
   if (phase === 'calib') { phase = 'paint'; say('Calibrazione saltata'); return; }
+  if (phase === 'wall') {   // nel visore il tasto sceglie la parte al centro, senza visore si tocca la parte
+    if (vr) { toggleAt({x: eye.width / 2, y: eye.height / 2}); return; }
+    const p = eyePoint(e), it = hit(wallItems(), p); if (it) it.act(); else toggleAt(p); return;
+  }
   if (vr) { recenter(); return; }
   const p = eyePoint(e), ew = eye.width;
   if (inSheet(p)) { const it = hit(sheetItems(), p); if (it) it.act(); return; }
@@ -1352,6 +1565,7 @@ function loop(now) {
   visualTrack();
   trackHand(now);
   if (phase === 'calib') { drawVideo(g); drawWorld(g); drawCalib(now); present(); return; }
+  if (phase === 'wall') { wallFrame(now); present(); return; }
   const ew = eye.width, eh = eye.height, edge = ew * .08, tItems = topItems(), sprayAt = [], tutI = tutItems();
 
   hands.forEach((h, k) => {
@@ -1395,10 +1609,12 @@ function loop(now) {
     else if (tut.step === 1 && sprayAt.some(s => s[2])) { if (++tut.n >= 40) tutNext(); }
   }
   growDrips();
+  clipNow = false; applyZone();
   sheetScroll += (sheetScrollT - sheetScroll) * .22;
   for (const cd of cards) cd.scroll = (cd.scroll || 0) + ((cd.scrollT || 0) - (cd.scroll || 0)) * .22;
 
   drawVideo(g); drawWorld(g);
+  if (zoneOn) { g.globalAlpha = .55; drawWorld(g, zoneLine); g.globalAlpha = 1; }   // bordo dello stencil
   drawTop(); drawTabs(); drawTut();
   for (const i of [0, 1]) if (cards[i].open) drawCard(i);
   drawSheet(); drawRec();
@@ -1416,17 +1632,22 @@ function loop(now) {
     g.fillText((h === hands[0] ? '1' : '2') + (h.fist ? ' · ' + tr('Gomma').toLowerCase() : S.glint ? ' ✦' : ''), c.x, c.y + r + eh * .035);
   });
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const tAge = now - toast.t, nHands = hands.filter(h => h.cursor).length;
-  if (toast.txt && tAge < 1600) {
-    g.globalAlpha = Math.min(1, (1600 - tAge) / 300); g.font = font(eh * .04, FB);
-    const tw = g.measureText(toast.txt).width + eh * .07, ty = tut ? eh * .1 + topLayout().h : eh * .86;
-    rr(g, ew / 2 - tw / 2, ty, tw, eh * .075, eh * .0375); g.fillStyle = '#c6ff00'; g.fill();
-    g.fillStyle = '#0b0b0f'; g.fillText(toast.txt, ew / 2, ty + eh * .04); g.globalAlpha = 1;
-  } else if (landmarker && G.hints && !tut) {
+  const nHands = hands.filter(h => h.cursor).length;
+  if (!drawToast(now) && landmarker && G.hints && !tut) {
     g.fillStyle = 'rgba(255,255,255,.85)'; g.font = font(eh * .034, FS, 600);
     g.fillText(nHands ? `${tr('Mani riconosciute')}: ${nHands} ${tr('di')} ${G.two ? 2 : 1}` : tr('Mostra le mani alla fotocamera'), ew / 2, eh * .94);
   }
   present();
+}
+function drawToast(now) {
+  const ew = eye.width, eh = eye.height, tAge = now - toast.t;
+  if (!toast.txt || tAge >= 1600) return false;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.globalAlpha = Math.min(1, (1600 - tAge) / 300); g.font = font(eh * .04, FB);
+  const tw = g.measureText(toast.txt).width + eh * .07, ty = phase === 'wall' ? eh * .2 : tut ? eh * .1 + topLayout().h : eh * .86;
+  rr(g, ew / 2 - tw / 2, ty, tw, eh * .075, eh * .0375); g.fillStyle = '#c6ff00'; g.fill();
+  g.fillStyle = '#0b0b0f'; g.fillText(toast.txt, ew / 2, ty + eh * .04); g.globalAlpha = 1;
+  return true;
 }
 function present() {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);

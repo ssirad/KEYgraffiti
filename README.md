@@ -48,6 +48,19 @@ play/pause/next buttons need **Spotify Premium**.
 
 If a song does not start, open the Spotify app on your phone for a moment and try again.
 
+## Painting on the real wall (stencil)
+
+Open your card → **Tools** → **Wall**. The camera view splits the wall into colored parts: plaster, bricks,
+door, window, floor and so on. Pinch a part to pick it, pinch it again to remove it (with the headset, the
+viewer's button picks the part under the crosshair in the middle; without it, tap the part). **Find wall**
+picks the biggest part in the middle of what you're looking at. When you press **Done**, the spray only
+lands inside the picked parts, like masking tape, and a green line shows their edge. **Stencil** in the
+Tools tab turns this on and off; the eraser works everywhere.
+
+The phone camera can't measure depth, so parts are found by their color. They work best on walls with even
+light, and the parts stay where they were as long as the view tracking stays aligned (use **Recenter** if
+it drifts).
+
 ## Installing the APK on your phone
 
 1. Copy the `.apk` file to your Android phone (or download it straight from the Codemagic build page on the phone).
