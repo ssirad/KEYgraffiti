@@ -30,6 +30,21 @@ Capacitor, starting from the files above. During the build Codemagic also:
 
 Every time you push changes to the `main` branch on GitHub, Codemagic builds a new APK automatically.
 
+### Version for the Google Play Store
+
+The **KEYgraffiti Android (Google Play AAB)** workflow builds a signed `.aab` file, the format the Play Store
+wants. It never starts by itself: start it from Codemagic with **Start new build**.
+
+1. Create an upload key once (Android Studio, or `keytool -genkey -v -keystore keygraffiti.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`).
+   **Keep the `.jks` file and its passwords safe**: without them you can't update the app.
+2. In Codemagic: **Team settings → Code signing identities → Android keystores**, upload the `.jks` with
+   the reference name `keygraffiti_upload`.
+3. Start the workflow and download the `.aab` from the build page.
+4. Upload the first `.aab` by hand in the Play Console. After that you can turn on the automatic upload
+   at the end of `codemagic.yaml`.
+
+Each build gets a higher version number on its own (the Codemagic build number).
+
 ## Connecting Spotify
 
 The Music panel (top left) lets you browse your playlists, liked songs and recently played songs and pick
@@ -52,14 +67,20 @@ If a song does not start, open the Spotify app on your phone for a moment and tr
 
 Open your card → **Tools** → **Wall**. The camera view splits the wall into colored parts: plaster, bricks,
 door, window, floor and so on. Pinch a part to pick it, pinch it again to remove it (with the headset, the
-viewer's button picks the part under the crosshair in the middle; without it, tap the part). **Find wall**
-picks the biggest part in the middle of what you're looking at. When you press **Done**, the spray only
+viewer's button picks the part under the crosshair in the middle; without it, tap the part). The screen opens by itself once, after the hands are
+recognized, when you use the back camera. The parts it recognizes are labeled **WALL**, **FLOOR** and **CEILING**:
+the phone's tilt tells them apart (what is below the horizon is the floor). **Find wall** and **Find floor** pick
+them in one go. When you press **Done**, the spray only
 lands inside the picked parts, like masking tape, and a green line shows their edge. **Stencil** in the
 Tools tab turns this on and off; the eraser works everywhere.
 
 The phone camera can't measure depth, so parts are found by their color. They work best on walls with even
 light, and the parts stay where they were as long as the view tracking stays aligned (use **Recenter** if
 it drifts).
+
+With the back camera, your hand is drawn in front of the paint, as if the colors were really on the wall
+behind it. With the front camera (facing you) the paint stays on top, as before. Switch camera in **Settings → Other → Camera**
+(the app always starts with the back camera).
 
 ## Installing the APK on your phone
 
