@@ -450,12 +450,21 @@ async function start(isVR, withTutorial) {
 const camWant = c => ({video: {facingMode: c, width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
 async function openCam(cam) {   // cam: 'back' (verso il muro) o 'front' (verso di te)
   const fm = cam === 'front' ? 'user' : 'environment';
-  try { return await navigator.mediaDevices.getUserMedia(camWant({exact: fm})); }
-  catch (e) { return await navigator.mediaDevices.getUserMedia(camWant({ideal: fm})); }   // es. computer con una sola webcam
+  try { const s = await navigator.mediaDevices.getUserMedia(camWant({exact: fm})); camExact = true; return s; }
+  catch (e) { camExact = false; return await navigator.mediaDevices.getUserMedia(camWant({ideal: fm})); }   // es. computer con una sola webcam
+}
+let camExact = true;   // false se il telefono/computer non ha la fotocamera chiesta e ne ha data un'altra
+function camSide(stream) {   // quale fotocamera è davvero accesa: 'back' (verso il muro) o 'front' (verso di te)
+  const t = stream.getVideoTracks()[0], fm = t?.getSettings?.().facingMode, lb = (t?.label || '').toLowerCase();
+  if (fm === 'environment') return 'back';
+  if (fm === 'user') return 'front';
+  if (/back|rear|environment|poster/.test(lb)) return 'back';
+  if (/front|user|facetime|anterior|integrat|webcam/.test(lb)) return 'front';
+  return camExact ? G.cam : 'front';   // non si sa: se non ho avuto quella chiesta, è la webcam del computer, girata verso di te
 }
 function useStream(stream) {
   video.srcObject = stream;
-  backCam = G.cam === 'back'; G.mirror = !backCam;   // specchiata solo se scegli la fotocamera davanti
+  G.cam = camSide(stream); backCam = G.cam === 'back'; G.mirror = !backCam;   // specchiata solo la fotocamera davanti, come uno specchio
 }
 let camBusy = false;
 async function switchCam() {   // gira la fotocamera: dietro (dipingi il muro) ↔ davanti (verso di te)
