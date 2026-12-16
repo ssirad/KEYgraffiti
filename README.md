@@ -50,6 +50,8 @@ Each build gets a higher version number on its own (the Codemagic build number).
 The Music panel (top left) lets you browse your playlists, liked songs and recently played songs and pick
 one to play. The music plays from the Spotify app; KEYgraffiti only controls it. Picking songs and the
 play/pause/next buttons need **Spotify Premium**.
+The Music button only appears once the Client ID is filled in (step 4 below). Logging out of your profile also
+disconnects Spotify.
 
 1. Go to [developer.spotify.com](https://developer.spotify.com/dashboard), sign in and click **Create app**.
 2. Add these **Redirect URIs**:
@@ -88,7 +90,11 @@ behind it. With the front camera (facing you) the paint stays on top, as before.
 2. Open it: the phone asks you to allow installs from this source, confirm.
 3. The first time you open KEYgraffiti, allow access to the camera and motion sensors.
 
-Photos and videos open the Android share menu: from there you can save them to the gallery, Google Photos, Drive and so on.
+Photos and videos open the Android share menu: from there you can save them to the gallery, Google Photos, Drive and so on. Videos show one eye only,
+even with the headset.
+
+Your painting is saved on the phone: when you open the app again, your last piece appears in front of you.
+Logging out of your profile deletes it.
 
 ## Updating the app
 

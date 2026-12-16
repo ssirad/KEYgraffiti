@@ -178,9 +178,7 @@ const EN = {
   'Colori': 'Colors', 'Strumenti': 'Tools', 'Tecniche': 'Techniques', 'Recenti': 'Recent', 'Più usati': 'Most used', 'Impostazioni': 'Settings',
   'Musica': 'Music', 'Lingua e modalità': 'Language and mode', 'Velocità di selezione': 'Selection speed', 'Sensibilità del pizzico': 'Pinch sensitivity',
   'Funzioni': 'Features', 'Generali': 'General', 'Colore 1': 'Color 1', 'Colore 2': 'Color 2', 'principale': 'main', 'fade, outline, 3D': 'fade, outline, 3D',
-  'Non collegato · per ora è spento': 'Not connected · off for now',
-  'Presto potrai ascoltare la tua musica mentre dipingi.': 'Soon you will be able to listen to your music while you paint.',
-  'Collega Spotify': 'Connect Spotify', 'presto disponibile': 'coming soon', 'Spotify non è ancora attivo': 'Spotify is not active yet',
+  'Collega Spotify': 'Connect Spotify',
   'Vista ricentrata': 'View recentered', 'Mani riconosciute!': 'Hands recognized!', 'Calibrazione saltata': 'Calibration skipped',
   'Annullato': 'Undone', 'Niente da annullare': 'Nothing to undo', 'Muro pulito': 'Wall cleared', 'Foto salvata': 'Photo saved',
   'Mani non disponibili: usa il dito o il mouse': 'Hands not available: use your finger or the mouse',
@@ -209,7 +207,7 @@ const EN = {
   'Apri la scheda Tecniche e accendi una tecnica': 'Open the Techniques tab and turn on a technique',
   'Ora sei pronto. Buon divertimento!': 'Now you are ready. Have fun!',
   'Muro': 'Wall', 'scegli le parti': 'pick the parts', 'Stencil': 'Stencil', 'attivo': 'on', 'spento': 'off', 'nessuna parte': 'no parts',
-  'Stencil attivo': 'Stencil on', 'Stencil spento': 'Stencil off', 'Trova muro': 'Find wall', 'la parte più grande': 'the biggest part',
+  'Stencil attivo': 'Stencil on', 'Stencil spento': 'Stencil off', 'Trova muro': 'Find wall',
   'Togli tutto': 'Clear all', 'Fatto': 'Done', 'torna a dipingere': 'back to painting', 'Parti del muro': 'Wall parts',
   'Parte aggiunta': 'Part added', 'Parte tolta': 'Part removed', 'Qui non trovo una parte del muro': 'No wall part here',
   'Muro trovato': 'Wall found', 'Non trovo il muro: inquadralo meglio': 'Can’t find the wall: frame it better', 'Parti tolte': 'Parts cleared',
@@ -220,7 +218,7 @@ const EN = {
   'Lo spray resterà solo dentro le parti scelte': 'The spray will stay inside the picked parts',
   'Trova pavimento': 'Find floor', 'davanti a te': 'in front of you', 'sotto di te': 'below you', 'MURO': 'WALL', 'PAVIMENTO': 'FLOOR', 'SOFFITTO': 'CEILING',
   'Fotocamera': 'Camera', 'dietro': 'back', 'davanti': 'front', 'Fotocamera posteriore': 'Back camera', 'Fotocamera frontale': 'Front camera',
-  'Non riesco a girare la fotocamera': 'Can’t switch the camera', 'Pavimento trovato': 'Floor found', 'Non trovo il pavimento: inquadralo meglio': 'Can’t find the floor: frame it better'};
+  'Non riesco a girare la fotocamera': 'Can’t switch the camera', 'Fotocamera non disponibile': 'Camera not available', 'Pavimento trovato': 'Floor found', 'Non trovo il pavimento: inquadralo meglio': 'Can’t find the floor: frame it better'};
 const tr = t => G.lang === 'en' ? (EN[t] ?? t) : t;
 function applyLang() {
   document.documentElement.lang = G.lang;
@@ -260,7 +258,11 @@ function fillHome() {
   $('meTag').textContent = name; $('meCrew').textContent = profile.crew || tr('Nessuna crew');
   $('av').textContent = name.slice(0, 1).toUpperCase(); $('av').style.background = profile.color;
 }
-$('logout').onclick = () => { profile = null; try { localStorage.removeItem('graffiti-profile'); } catch (e) {} $('tag').value = ''; $('crew').value = ''; show('login'); };
+$('logout').onclick = () => {
+  profile = null; try { localStorage.removeItem('graffiti-profile'); } catch (e) {} $('tag').value = ''; $('crew').value = '';
+  if (sp) spLogout(); store.set('keygraffiti-sp-pkce', null);   // Spotify è di chi esce: il prossimo non lo trova collegato
+  clearWall(); show('login');
+};
 $('bVR').onclick = () => start(true, !store.get('graffiti-tutorial-done', false));
 $('bMono').onclick = () => start(false, !store.get('graffiti-tutorial-done', false));
 $('bTut').onclick = () => $('tutPick').classList.toggle('on');
@@ -427,6 +429,7 @@ async function start(isVR, withTutorial) {
     msg.textContent = tr('Non riesco ad accendere la fotocamera. Apri l’app da un indirizzo https e consenti l’accesso.');
     $('back').style.display = ''; return;
   }
+  if (!wallLoaded) { wallLoaded = true; await loadWall(); }
   if (!landmarker) {
     msg.textContent = tr('Carico il riconoscimento delle mani…');
     try {
@@ -464,6 +467,8 @@ function camSide(stream) {   // quale fotocamera è davvero accesa: 'back' (vers
 }
 function useStream(stream) {
   video.srcObject = stream;
+  const tr0 = stream.getVideoTracks()[0];
+  if (tr0) tr0.onended = () => { if (running && !document.hidden && video.srcObject === stream) reopenCam(); };   // Android l'ha spenta
   G.cam = camSide(stream); backCam = G.cam === 'back'; G.mirror = !backCam;   // specchiata solo la fotocamera davanti, come uno specchio
 }
 let camBusy = false;
@@ -482,9 +487,25 @@ async function switchCam() {   // gira la fotocamera: dietro (dipingi il muro) �
   for (const h of hands) { h.cursor = null; h.disp = null; }
   resize(); camBusy = false;
 }
+async function reopenCam() {   // riaccende la fotocamera (es. dopo che l'app è stata in secondo piano)
+  if (camBusy) return; camBusy = true;
+  try { video.srcObject?.getTracks().forEach(t => t.stop()); useStream(await openCam(G.cam)); await video.play(); }
+  catch (e) { say('Fotocamera non disponibile'); }
+  lastVideoTime = -1; lastDets = []; VT.prev = null; WS.lab = null;
+  for (const h of hands) { h.cursor = null; h.disp = null; }
+  camBusy = false;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (rec) rec.mr.stop(); saveWall(); return; }   // esci dall'app: salvo video e muro
+  if (!running) return;
+  const t = video.srcObject?.getVideoTracks()[0];
+  if (t && t.readyState === 'live' && !t.muted) video.play().catch(() => {}); else reopenCam();
+});
 function goHome() {
   if (rec) rec.mr.stop();
-  running = false; sheet = null;
+  running = false; sheet = null; touch = null;
+  removeEventListener('devicemotion', onMotion); lastMotion = 0;   // nel menu il sensore non serve
+  saveWall();
   try { document.exitFullscreen?.(); } catch (e) {}
   try { video.srcObject?.getTracks().forEach(t => t.stop()); } catch (e) {}
   video.srcObject = null;
@@ -801,13 +822,43 @@ function endUndo() {
   if (!inStroke) return; inStroke = false; if (!dirty) return;
   const [x0, y0, x1, y1] = dirty, w = x1 - x0, h = y1 - y0, c = document.createElement('canvas'); c.width = w; c.height = h;
   c.getContext('2d').drawImage(base, x0, y0, w, h, 0, 0, w, h);
-  undo.push({x: x0, y: y0, c}); if (undo.length > 15) undo.shift();
-  syncBase();
+  undo.push({x: x0, y: y0, c}); trimUndo();
+  syncBase(); saveWallSoon();
+}
+const UNDO_PX = 24e6;   // al massimo ~24 milioni di pixel salvati (~100 MB): "Cancella" da solo ne usa 5,4
+function trimUndo() {
+  let px = undo.reduce((n, u) => n + u.c.width * u.c.height, 0);
+  while (undo.length > 15 || (undo.length > 1 && px > UNDO_PX)) { const u = undo.shift(); px -= u.c.width * u.c.height; u.c.width = u.c.height = 0; }
+}
+/* ---------- il muro dipinto resta sul telefono (IndexedDB), anche chiudendo l'app ---------- */
+let wallLoaded = false, wallChanged = false, saveT = 0;
+function idb(mode, fn) {
+  return new Promise((res, rej) => {
+    const o = indexedDB.open('keygraffiti', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('kv');
+    o.onerror = () => rej(o.error);
+    o.onsuccess = () => { const db = o.result, tx = db.transaction('kv', mode), q = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => { db.close(); res(q && q.result); }; tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); }; };
+  });
+}
+function saveWallSoon() { wallChanged = true; clearTimeout(saveT); saveT = setTimeout(saveWall, 4000); }
+function saveWall() {
+  clearTimeout(saveT); if (!wallChanged) return; wallChanged = false;
+  world.toBlob(b => { if (b) idb('readwrite', st => st.put(b, 'wall')).catch(() => {}); }, 'image/png');
+}
+async function loadWall() {   // il tuo ultimo pezzo ricompare davanti a te
+  try { const b = await idb('readonly', st => st.get('wall')); if (!b) return;
+    const im = await createImageBitmap(b); wg.drawImage(im, 0, 0); bg.drawImage(im, 0, 0); im.close?.(); } catch (e) {}
+}
+function clearWall() {
+  wg.clearRect(0, 0, world.width, world.height); bg.clearRect(0, 0, world.width, world.height);
+  undo = []; drips = []; dirty = null; wallChanged = false; clearTimeout(saveT);
+  idb('readwrite', st => st.delete('wall')).catch(() => {});
 }
 function doUndo() {
   endUndo(); syncBase(); const u = undo.pop(); if (!u) { say('Niente da annullare'); return; }
   for (const gc of [wg, bg]) { gc.clearRect(u.x, u.y, u.c.width, u.c.height); gc.drawImage(u.c, u.x, u.y); }
-  say('Annullato');
+  saveWallSoon(); say('Annullato');
 }
 const seams = (x, R) => { const W = world.width, o = [0]; if (x < R * 3) o.push(W); if (x > W - R * 3) o.push(-W); return o; };
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -948,9 +999,9 @@ async function saveMedia(blob, name, okMsg) {
 let rec = null;
 function toggleRec() {
   if (rec) { rec.mr.stop(); return; }
-  if (!cv.captureStream || typeof MediaRecorder === 'undefined') { say('Registrazione non disponibile'); return; }
+  if (!eye.captureStream || typeof MediaRecorder === 'undefined') { say('Registrazione non disponibile'); return; }
   const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
-  let mr; try { mr = new MediaRecorder(cv.captureStream(30), type ? {mimeType: type, videoBitsPerSecond: 6e6} : {}); } catch (e) { say('Registrazione non disponibile'); return; }
+  let mr; try { mr = new MediaRecorder(eye.captureStream(30), type ? {mimeType: type, videoBitsPerSecond: 6e6} : {}); } catch (e) { say('Registrazione non disponibile'); return; }
   const chunks = [];
   mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   mr.onstop = () => { const t = mr.mimeType || type || 'video/webm'; rec = null;
@@ -1093,13 +1144,17 @@ async function spHandleRedirect(urlStr) {
 }
 function spSave(j) { sp = {access: j.access_token, refresh: j.refresh_token || (sp && sp.refresh), exp: Date.now() + (j.expires_in - 60) * 1000}; store.set('keygraffiti-spotify', sp); }
 function spLogout() { sp = null; store.set('keygraffiti-spotify', null); mus.lists = [null, null, null]; mus.open = null; mus.tracks = null; mus.now = null; say('Spotify scollegato'); }
+let spRefreshing = null;   // rinnovo in corso: le altre richieste lo aspettano (Spotify accetta ogni refresh token una volta sola)
 async function spToken() {
   if (!sp) return null;
   if (Date.now() < sp.exp) return sp.access;
-  const r = await fetch(SP_TOKEN, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-    body: new URLSearchParams({client_id: SPOTIFY_CLIENT_ID, grant_type: 'refresh_token', refresh_token: sp.refresh})}).catch(() => null);
-  if (!r || !r.ok) { if (r) { spLogout(); say('Ricollega Spotify'); } return null; }
-  spSave(await r.json()); return sp.access;
+  if (!spRefreshing) spRefreshing = (async () => {
+    const r = await fetch(SP_TOKEN, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({client_id: SPOTIFY_CLIENT_ID, grant_type: 'refresh_token', refresh_token: sp.refresh})}).catch(() => null);
+    if (!r || !r.ok) { if (r) { spLogout(); say('Ricollega Spotify'); } return null; }
+    spSave(await r.json()); return sp.access;
+  })().finally(() => { spRefreshing = null; });
+  return spRefreshing;
 }
 async function spApi(path, opt = {}) {
   const t = await spToken(); if (!t) { const e = new Error('login'); e.status = 401; throw e; }
@@ -1316,7 +1371,7 @@ function topItems() {
     for (const d of favTools(i)) { out.push({...d, kind: 'btn', key: `q${i}t${d.label}`, x, y, w: u * 1.45, h: u}); x += u * 1.55; }
   });
   const ew = eye.width, cs = L.h;
-  out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => { sheet = sheet === 'music' ? null : 'music'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; if (sheet === 'music') spOpen(); }});
+  if (SPOTIFY_CLIENT_ID) out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => { sheet = sheet === 'music' ? null : 'music'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; if (sheet === 'music') spOpen(); }});
   out.push({kind: 'icon', icon: 'gear', key: 'qgear', x: ew * .985 - cs, y: L.y, w: cs, h: cs, on: sheet === 'settings', act: () => { sheet = sheet === 'settings' ? null : 'settings'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; }});
   return out;
 }

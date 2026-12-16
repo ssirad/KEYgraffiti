@@ -13,11 +13,11 @@ self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET') return;
   if (url.origin === location.origin) {
-    // l'app: prima la rete (per avere sempre l'ultima versione), se manca la rete la copia salvata
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return r; })
+    // l'app: prima la rete (per avere sempre l'ultima versione), se manca la rete la copia salvata; salvo solo le risposte buone, mai un errore
+    e.respondWith(fetch(req).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return r; })
       .catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
   } else if (CDN.includes(url.hostname)) {
     // librerie, modello delle mani e font: prima la copia salvata
-    e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; })));
+    e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; })));
   }
 });
