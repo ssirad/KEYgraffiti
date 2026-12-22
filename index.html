@@ -132,10 +132,10 @@ button:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
    ================================================================ */
 const store = {get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
-const G = Object.assign({mirror: false, dwell: 'Normale', pinch: 'Media', hints: true, fist: true, two: true, quick: true, lang: 'it', expert: false, text: 'Normale', vtrack: true, vibe: true, cam: 'back'},
+const G = Object.assign({mirror: false, dwell: 'Normale', pinch: 'Media', hints: true, fist: true, two: true, quick: true, lang: 'it', expert: false, text: 'Normale', vtrack: true, vibe: true, cam: 'back', vrSize: 'Medio', vrGap: 'Normale'},
   store.get('graffiti-settings', {}));
 G.mirror = false; G.cam = 'back';   // si parte sempre con la fotocamera dietro, non specchiata
-const saveG = () => store.set('graffiti-settings', {dwell: G.dwell, pinch: G.pinch, hints: G.hints, fist: G.fist, two: G.two, quick: G.quick, lang: G.lang, expert: G.expert, text: G.text, vtrack: G.vtrack, vibe: G.vibe});
+const saveG = () => store.set('graffiti-settings', {dwell: G.dwell, pinch: G.pinch, hints: G.hints, fist: G.fist, two: G.two, quick: G.quick, lang: G.lang, expert: G.expert, text: G.text, vtrack: G.vtrack, vibe: G.vibe, vrSize: G.vrSize, vrGap: G.vrGap});
 let profile = store.get('graffiti-profile', null);
 
 const EN = {
@@ -173,7 +173,8 @@ const EN = {
   'salva': 'save', 'tutto il muro': 'whole wall', 'vista': 'view', 'mani': 'hands', 'sì': 'yes', 'no': 'no', 'guida': 'guide', 'esci': 'exit',
   'selezione': 'selection', 'pizzico': 'pinch', 'lingua': 'language', 'modalità': 'mode', 'tecnica': 'technique',
   'Veloce': 'Fast', 'Normale': 'Normal', 'Piccolo': 'Small', 'Grande': 'Large', 'Molto grande': 'Extra large',
-  'Dimensione del testo': 'Text size', 'testo': 'text', 'Cerchio colori': 'Color wheel', 'Colori base': 'Basic colors',
+  'Dimensione del testo': 'Text size', 'Riquadro nel visore': 'Headset frame size', 'Distanza tra gli occhi': 'Distance between the eyes',
+  'riquadro': 'frame', 'occhi': 'eyes', 'Medio': 'Medium', 'Pieno': 'Full', 'Vicini': 'Close', 'Lontani': 'Far', 'testo': 'text', 'Cerchio colori': 'Color wheel', 'Colori base': 'Basic colors',
   'scegli altri colori': 'pick more colors', 'torna alla griglia': 'back to the grid', 'Misura gomma': 'Eraser size', 'Piccola': 'Small', 'Enorme': 'Huge', 'Lenta': 'Slow', 'Bassa': 'Low', 'Alta': 'High',
   'Colori': 'Colors', 'Strumenti': 'Tools', 'Tecniche': 'Techniques', 'Recenti': 'Recent', 'Più usati': 'Most used', 'Impostazioni': 'Settings',
   'Musica': 'Music', 'Lingua e modalità': 'Language and mode', 'Velocità di selezione': 'Selection speed', 'Sensibilità del pizzico': 'Pinch sensitivity',
@@ -289,6 +290,8 @@ const font = (px, fam, w = 400) => `${w} ${Math.round(px * (TEXT[G.text] || 1))}
 const CAPS = {Ago: {r: .55, soft: .2, ex: true, desc: 'Ago: linea sottilissima per i dettagli.'}, Skinny: {r: 1, soft: .4}, Medio: {r: 2.2, soft: .5},
   Soft: {r: 2.8, soft: 1, ex: true, desc: 'Soft: bordi morbidi per sfumare.'}, Fat: {r: 4.2, soft: .55},
   Calligrafia: {r: 2.6, soft: .3, flat: true, ex: true, desc: 'Calligrafia: getto piatto, linee a scalpello.'}};
+// visore: grandezza di ogni riquadro (rispetto a mezzo schermo) e distanza tra i centri (1 = centro di ogni metà; le lenti di solito sono più vicine)
+const VR_SIZE = {Piccolo: .66, Medio: .78, Grande: .9, Pieno: 1}, VR_GAP = {Vicini: .76, Normale: .86, Lontani: 1};
 const PRESS = {Leggera: .45, Media: 1, Forte: 1.7};
 const DWELL = {Veloce: 480, Normale: 720, Lenta: 1080};
 const PINCH = {Bassa: [.24, .38], Media: [.3, .45], Alta: [.38, .52]};
@@ -326,7 +329,7 @@ window.graffiti = {hands, get phase() { return phase; }, get tut() { return tut;
 const say = t => toast = {txt: tr(t), t: performance.now()};
 const vOff = {x: 0, y: 0};   // spostamento della vista misurato dalla telecamera (gradi)
 const viewYaw = () => yaw + vOff.x, viewPitch = () => Math.max(-45, Math.min(45, pitch + vOff.y));
-const recenter = () => { yaw = HOME_YAW; pitch = 0; vOff.x = vOff.y = 0; VT.prev = null; say('Vista ricentrata'); };
+const recenter = () => { yaw = HOME_YAW; pitch = 0; vOff.x = vOff.y = 0; VT.prev = null; zoom = 1; zA.x = zA.y = 0; ZK.img = null; say('Vista ricentrata'); };
 
 function onMotion(e) {
   const r = e.rotationRate, a = e.accelerationIncludingGravity, now = performance.now();
@@ -402,6 +405,51 @@ function visualTrack() {
     }
   }
   VT.prev = cur; VT.pmask = mask; VT.yaw = yaw; VT.pitch = pitch;
+  if (backCam && !G.mirror) zoomTrack(cur, mask, W, H, ppd, c, sn); else ZK.img = null;
+}
+/* ---------- distanza dal muro: se ti allontani l'immagine della fotocamera si rimpicciolisce, e il disegno con lei (resta attaccato al muro) ----------
+   Confronto il fotogramma di adesso con uno di riferimento, provando ingrandimenti diversi: quello che combacia meglio dice di quanto ti sei mosso. */
+let zoom = 1;   // 1 = alla distanza di quando hai iniziato; .5 = il doppio più lontano
+const zA = {x: 0, y: 0};   // con lo zoom un punto del mondo (gradi w) si vede a zA + zoom·w: così rimpicciolisce attorno a dove guardi
+const wYaw = () => (viewYaw() - zA.x) / zoom, wPitch = () => (viewPitch() - zA.y) / zoom;   // il punto del muro al centro della vista
+function setZoom(z2) {   // cambia lo zoom tenendo fermo il punto al centro della vista
+  const V = viewYaw(), P = viewPitch(); zA.x = V - z2 * (V - zA.x) / zoom; zA.y = P - z2 * (P - zA.y) / zoom; zoom = z2;
+}
+const ZK = {img: null, mask: null, vy: 0, vp: 0, roll: 0, z: 1, s: 1, bad: 0};
+function zoomTrack(cur, mask, W, H, ppd, c, sn) {
+  const setKey = () => { ZK.img = cur; ZK.mask = mask; ZK.vy = viewYaw(); ZK.vp = viewPitch(); ZK.roll = roll; ZK.z = zoom; ZK.s = 1; ZK.bad = 0; };
+  if (!ZK.img || ZK.img.length !== cur.length) { setKey(); return; }
+  const lx = -(viewYaw() - ZK.vy) * ppd, ly = (viewPitch() - ZK.vp) * ppd, px = lx * c - ly * sn, py = lx * sn + ly * c;
+  if (Math.abs(px) > W / 4 || Math.abs(py) > H / 4 || Math.abs(roll - ZK.roll) > .07) { setKey(); return; }   // hai girato la testa: nuovo riferimento
+  const K = ZK.img, KM = ZK.mask, cx = W / 2, cy = H / 2;
+  const err = (s, tx, ty) => {   // quanto è diverso il fotogramma da quello di riferimento ingrandito di s e spostato di (tx, ty)
+    let e = 0, n = 0;
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      if (mask[y * W + x]) continue;
+      const qx = cx + (x - cx - tx) / s, qy = cy + (y - cy - ty) / s, x0 = qx | 0, y0 = qy | 0;
+      if (qx < 0 || qy < 0 || x0 >= W - 1 || y0 >= H - 1) continue;
+      const j = y0 * W + x0; if (KM[j]) continue;
+      const fx = qx - x0, fy = qy - y0, v = (K[j] * (1 - fx) + K[j + 1] * fx) * (1 - fy) + (K[j + W] * (1 - fx) + K[j + W + 1] * fx) * fy;
+      e += Math.abs(cur[y * W + x] - v); n++;
+    }
+    return n > 300 ? e / n : Infinity;
+  };
+  const s0 = ZK.s, bx0 = Math.round(px), by0 = Math.round(py);
+  let best = Infinity, tx = bx0, ty = by0, sum = 0, cnt = 0;
+  for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) {
+    const e = err(s0, bx0 + ox, by0 + oy); if (!isFinite(e)) continue; sum += e; cnt++;
+    if (e < best) { best = e; tx = bx0 + ox; ty = by0 + oy; }
+  }
+  // il muro deve avere abbastanza dettagli e la corrispondenza dev'essere chiara
+  if (cnt < 15 || sum / cnt < 3 || best > sum / cnt * .75) { if (++ZK.bad > 20) setKey(); return; }
+  const d = .02, a = err(s0 * (1 - d), tx, ty), b = best, e2 = err(s0 * (1 + d), tx, ty), den = a - 2 * b + e2;
+  if (!isFinite(a) || !isFinite(e2) || den <= 0) { if (++ZK.bad > 20) setKey(); return; }
+  ZK.bad = 0;
+  let s = s0 * (1 + d * Math.max(-1, Math.min(1, (a - e2) / (2 * den))));
+  if (Math.abs(s - 1) < .006) s = 1;   // tremolio: lo ignoro
+  ZK.s = s;
+  const zt = Math.max(.3, Math.min(3, ZK.z * s));
+  if (s < .8 || s > 1.25) { setZoom(zt); setKey(); } else setZoom(zoom + (zt - zoom) * .35);   // ti sei spostato tanto: nuovo riferimento
 }
 function updateFov() {   // quanti gradi di mondo entrano nello schermo, in base a fotocamera e ritaglio del video
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
@@ -483,7 +531,7 @@ async function switchCam() {   // gira la fotocamera: dietro (dipingi il muro) �
     G.cam = old; say('Non riesco a girare la fotocamera');
     try { useStream(await openCam(old)); await video.play(); } catch (e2) {}
   }
-  lastVideoTime = -1; lastDets = []; VT.prev = null; WS.lab = null;
+  lastVideoTime = -1; lastDets = []; VT.prev = null; ZK.img = null; WS.lab = null;
   for (const h of hands) { h.cursor = null; h.disp = null; }
   resize(); camBusy = false;
 }
@@ -491,7 +539,7 @@ async function reopenCam() {   // riaccende la fotocamera (es. dopo che l'app è
   if (camBusy) return; camBusy = true;
   try { video.srcObject?.getTracks().forEach(t => t.stop()); useStream(await openCam(G.cam)); await video.play(); }
   catch (e) { say('Fotocamera non disponibile'); }
-  lastVideoTime = -1; lastDets = []; VT.prev = null; WS.lab = null;
+  lastVideoTime = -1; lastDets = []; VT.prev = null; ZK.img = null; WS.lab = null;
   for (const h of hands) { h.cursor = null; h.disp = null; }
   camBusy = false;
 }
@@ -512,10 +560,14 @@ function goHome() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   fillHome(); show('home');
 }
+let vrX = 0, vrY = 0;   // nel visore: dove sta il riquadro dell'occhio sinistro (il destro è simmetrico)
 function resize() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-  eye.width = vr ? Math.floor(cv.width / 2) : cv.width; eye.height = cv.height;
+  if (vr) { const half = cv.width / 2, gap = VR_GAP[G.vrGap] || .86, sz = Math.min(VR_SIZE[G.vrSize] || .78, gap);
+    eye.width = Math.floor(half * sz); eye.height = Math.floor(cv.height * Math.min(1, sz + .08));
+    vrX = Math.round(half - gap * half / 2 - eye.width / 2); vrY = Math.round((cv.height - eye.height) / 2); }
+  else { eye.width = cv.width; eye.height = cv.height; vrX = vrY = 0; }
   for (const c of cards) { c.x = null; c.y = null; }
 }
 addEventListener('resize', resize);
@@ -523,15 +575,15 @@ addEventListener('resize', resize);
 /* ---------- muro virtuale (cilindro di 360°) ---------- */
 const mod = (a, n) => ((a % n) + n) % n;
 function screenToWorld(px, py) {
-  const ppd = eye.width / FOV, x = px - eye.width / 2, y = py - eye.height / 2, c = Math.cos(roll), s = Math.sin(roll);
+  const ppd = eye.width / FOV * zoom, x = px - eye.width / 2, y = py - eye.height / 2, c = Math.cos(roll), s = Math.sin(roll);
   const lx = x * c + y * s, ly = -x * s + y * c;   // tolgo l'inclinazione del telefono
-  return {x: mod((viewYaw() + lx / ppd) * DEG, world.width), y: (75 - viewPitch() + ly / ppd) * DEG};
+  return {x: mod((wYaw() + lx / ppd) * DEG, world.width), y: (75 - wPitch() + ly / ppd) * DEG};
 }
 function viewBox() {   // il pezzo di mondo che si vede adesso: (sx, sy, sw, sh) nel mondo → rettangolo bw×bh ruotato al centro dello schermo
-  const W = world.width, dw = eye.width, dh = eye.height, ppd = dw / FOV;
+  const W = world.width, dw = eye.width, dh = eye.height, ppd = dw / FOV * zoom;
   const ca = Math.abs(Math.cos(roll)), sa = Math.abs(Math.sin(roll)), bw = dw * ca + dh * sa, bh = dw * sa + dh * ca;   // area da coprire col telefono inclinato
   const sw = bw / ppd * DEG, sh = bh / ppd * DEG;
-  return {W, dw, dh, bw, bh, sw, sh, sx: mod(viewYaw() * DEG - sw / 2, W), sy: (75 - viewPitch()) * DEG - sh / 2};
+  return {W, dw, dh, bw, bh, sw, sh, sx: mod(wYaw() * DEG - sw / 2, W), sy: (75 - wPitch()) * DEG - sh / 2};
 }
 function drawWorld(gc, src = world) {   // src: il muro dipinto, oppure un livello grande come il mondo (anche a risoluzione ridotta)
   const {W, dw, dh, bw, bh, sw, sh, sx, sy} = viewBox(), k = src.width / W;
@@ -890,7 +942,7 @@ const ERASER = {Piccola: .55, Media: 1, Grande: 1.8, Enorme: 3};
 const eraserDeg = S => Math.max(CAPS[S.cap].r * 1.3, 1.8) * (ERASER[S.esize] || 1);
 const distMult = src => src.S.dist && src.ref && src.base ? Math.max(.45, Math.min(2.6, src.ref / src.base)) : 1;
 function erase(S, p, prev) {
-  const R = eraserDeg(S) * DEG, near = prev && Math.abs(prev.x - p.x) < world.width / 2 && Math.hypot(prev.x - p.x, prev.y - p.y) < Math.max(R * 12, 40 * DEG);
+  const R = eraserDeg(S) * DEG / zoom, near = prev && Math.abs(prev.x - p.x) < world.width / 2 && Math.hypot(prev.x - p.x, prev.y - p.y) < Math.max(R * 12, 40 * DEG);
   wg.save(); wg.globalCompositeOperation = 'destination-out'; wg.lineCap = 'round'; wg.lineWidth = R * 2; wg.strokeStyle = '#000'; wg.fillStyle = '#000';
   for (const o of seams(p.x, R)) { wg.beginPath();
     markDirty(Math.min(p.x, near ? prev.x : p.x) + o - R - 2, Math.min(p.y, near ? prev.y : p.y) - R - 2, Math.max(p.x, near ? prev.x : p.x) + o + R + 2, Math.max(p.y, near ? prev.y : p.y) + R + 2);
@@ -917,11 +969,11 @@ function spray(px, py, src, fist, first) {
   if (src.lastMode !== mode) src.lastW = null;
   src.lastMode = mode; clipNow = mode !== 'e';   // la gomma cancella anche fuori dallo stencil
   if (mode === 'e') { erase(S, p, src.lastW); src.lastW = p; return; }
-  if (mode === 'g') { if (first) glint(p, cap.r * DEG); src.lastW = p; return; }
+  if (mode === 'g') { if (first) glint(p, cap.r * DEG / zoom); src.lastW = p; return; }
   const prevW = src.lastW;
   if (src.lastW) src.fadeD += Math.hypot(p.x - src.lastW.x, p.y - src.lastW.y);
   src.lastW = p;
-  let R = cap.r * DEG * m * (S.dust ? 1.8 : 1);
+  let R = cap.r * DEG * m * (S.dust ? 1.8 : 1) / zoom;
   const soft = Math.min(1, cap.soft + (m - 1) * .3), col = S.fade ? mix(S.color[1], S.color2[1], (Math.sin(src.fadeD / (12 * DEG)) + 1) / 2) : S.color[1];
   // punti intermedi tra la posizione di prima e quella di adesso: niente buchi tra un fotogramma e l'altro
   const pts = [p], ang = -.65; let nk = 1;
@@ -1232,7 +1284,7 @@ else if (/[?&]code=/.test(location.search) && /[?&]state=/.test(location.search)
 
 /* ---------- impostazioni (in alto a destra) e musica (in alto a sinistra) ---------- */
 function settingsSections() {
-  const opt = (group, obj, key, name) => Object.keys(obj).map(k => ({label: k, sub: name, on: G[key] === k, act: () => { G[key] = k; saveG(); say(`${tr(group)}: ${tr(k)}`); }}));
+  const opt = (group, obj, key, name, after) => Object.keys(obj).map(k => ({label: k, sub: name, on: G[key] === k, act: () => { G[key] = k; saveG(); after && after(); say(`${tr(group)}: ${tr(k)}`); }}));
   const tog = (label, key, after) => ({label, sub: G[key] ? 'sì' : 'no', on: G[key], act: () => { G[key] = !G[key]; saveG(); after && after(); say(`${tr(label)}: ${tr(G[key] ? 'sì' : 'no')}`); }});
   const lang = (label, code) => ({label, sub: 'lingua', on: G.lang === code, act: () => { G.lang = code; saveG(); applyLang(); say(label); }});
   const mode = (label, ex) => ({label, sub: 'modalità', on: G.expert === ex, act: () => { G.expert = ex; saveG(); applyLang(); cards.forEach(c => c.tab = Math.min(c.tab, ex ? 2 : 1)); say(`${tr('Modalità')}: ${tr(label)}`); }});
@@ -1241,8 +1293,10 @@ function settingsSections() {
     ['Velocità di selezione', opt('Velocità di selezione', DWELL, 'dwell', 'selezione')],
     ['Sensibilità del pizzico', opt('Sensibilità del pizzico', PINCH, 'pinch', 'pizzico')],
     ['Dimensione del testo', opt('Dimensione del testo', TEXT, 'text', 'testo')],
+    ['Riquadro nel visore', opt('Riquadro nel visore', VR_SIZE, 'vrSize', 'riquadro', resize)],
+    ['Distanza tra gli occhi', opt('Distanza tra gli occhi', VR_GAP, 'vrGap', 'occhi', resize)],
     ['Altro', [{label: 'Fotocamera', sub: G.cam === 'back' ? 'dietro' : 'davanti', on: G.cam === 'back', act: switchCam}, tog('Vibrazione', 'vibe', () => buzz())]],
-    ['Funzioni', [tog('Pugno = gomma', 'fist'), tog('Due mani', 'two', () => { hands[1].cursor = null; cards[1].open = false; }), tog('Barra rapida', 'quick'), tog('Suggerimenti', 'hints'), tog('Segui telecamera', 'vtrack', () => { VT.prev = null; vOff.x = vOff.y = 0; })]],
+    ['Funzioni', [tog('Pugno = gomma', 'fist'), tog('Due mani', 'two', () => { hands[1].cursor = null; cards[1].open = false; }), tog('Barra rapida', 'quick'), tog('Suggerimenti', 'hints'), tog('Segui telecamera', 'vtrack', () => { VT.prev = null; vOff.x = vOff.y = 0; zoom = 1; zA.x = zA.y = 0; ZK.img = null; })]],
     ['Generali', [
       {label: 'Specchia', sub: G.mirror ? 'sì' : 'no', on: G.mirror, act: () => { G.mirror = !G.mirror; for (const h of hands) h.cursor = null; }},
       {label: 'Ricentra', sub: 'vista', act: recenter},
@@ -1669,8 +1723,8 @@ const noDwell = h => h.dwell = {key: null, t: 0, done: false};
 /* ---------- mouse e tocco ---------- */
 function eyePoint(e) {
   const r = cv.getBoundingClientRect(), k = cv.width / r.width;
-  let x = (e.clientX - r.left) * k; const y = (e.clientY - r.top) * k;
-  if (vr && x > eye.width) x -= eye.width;
+  let x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+  if (vr) { x -= x > cv.width / 2 ? cv.width - vrX - eye.width : vrX; y -= vrY; }
   return {x, y};
 }
 cv.addEventListener('pointerdown', e => {
@@ -1804,8 +1858,8 @@ function drawToast(now) {
 }
 function present() {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.drawImage(eye, 0, 0);
-  if (vr) { ctx.drawImage(eye, eye.width, 0); ctx.fillRect(eye.width - 2, 0, 4, cv.height); }
+  if (!vr) ctx.drawImage(eye, 0, 0);
+  else { ctx.drawImage(eye, vrX, vrY); ctx.drawImage(eye, cv.width - vrX - eye.width, vrY); }
   requestAnimationFrame(loop);
 }
 </script>
