@@ -565,7 +565,7 @@ function goHome() {
 }
 let vrX = 0, vrY = 0;   // nel visore: dove sta il riquadro dell'occhio sinistro (il destro è simmetrico)
 function resize() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const dpr = Math.min(devicePixelRatio || 1, vr && (VR_SIZE[G.vrSize] || .52) < .7 ? 3 : 2);   // nel visore il riquadro è piccolo: tutta la nitidezza dello schermo
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   if (vr) { const half = cv.width / 2, gap = VR_GAP[G.vrGap] || .86, sz = Math.min(VR_SIZE[G.vrSize] || .52, gap);
     eye.width = Math.floor(half * sz); eye.height = Math.floor(cv.height * Math.min(1, sz * 1.15));
@@ -803,10 +803,10 @@ function startWall() {
 }
 function autoWall() { if (backCam && !tut && !zoneHas && !wallAuto) { wallAuto = true; startWall(); } }
 function endWall() { phase = 'paint'; zoneOn = zoneHas; say(zoneOn ? 'Stencil attivo' : 'Nessuna parte scelta: dipingi ovunque'); }
-function wallItems() {
-  const ew = eye.width, eh = eye.height, bw = Math.min(ew * .14, eh * .25), bh = bw * .36, gap = bw * .08, x0 = (ew - (bw * 4 + gap * 3)) / 2, y = eh * .03;
+function wallItems() {   // nel visore i tasti sono grandi, su due righe
+  const ew = eye.width, eh = eye.height, cols = vr ? 2 : 4, bw = vr ? ew * .36 : Math.min(ew * .14, eh * .25), bh = bw * (vr ? .28 : .36), gap = bw * (vr ? .05 : .08), x0 = (ew - (bw * cols + gap * (cols - 1))) / 2, y = eh * (vr ? .08 : .03);
   return [['Trova muro', 'davanti a te', findWall], ['Trova pavimento', 'sotto di te', findFloor], ['Togli tutto', 'nessuna parte', clearZone], ['Fatto', 'torna a dipingere', endWall]]
-    .map(([label, sub, act], j) => ({kind: 'btn', key: 'wall' + j, label, sub, on: j === 3, x: x0 + j * (bw + gap), y, w: bw, h: bh, act}));
+    .map(([label, sub, act], j) => ({kind: 'btn', key: 'wall' + j, label, sub, on: j === 3, x: x0 + (j % cols) * (bw + gap), y: y + Math.floor(j / cols) * (bh + gap), w: bw, h: bh, act}));
 }
 function wallFrame(now) {   // schermata "Parti del muro": la fotocamera con le parti colorate, si scelgono col pizzico
   if (now - WS.t > 140) { WS.t = now; segmentWall(); }
@@ -827,13 +827,13 @@ function wallFrame(now) {   // schermata "Parti del muro": la fotocamera con le 
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(eh * .028, FB);
     for (const [kk, name] of [['wall', 'MURO'], ['floor', 'PAVIMENTO'], ['ceil', 'SOFFITTO']]) {
       const l = WS.kind[kk], p = l != null && WS.at[l]; if (!p) continue;
-      const t = tr(name), tw = g.measureText(t).width + eh * .04, x = Math.max(tw / 2, Math.min(ew - tw / 2, p.x)), y = Math.max(eh * .2, Math.min(eh * .75, p.y));
+      const t = tr(name), tw = g.measureText(t).width + eh * .04, x = Math.max(tw / 2, Math.min(ew - tw / 2, p.x)), y = Math.max(eh * (vr ? .4 : .2), Math.min(eh * .75, p.y));
       rr(g, x - tw / 2, y - eh * .025, tw, eh * .05, eh * .025); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill();
       const c = PART_RGB[l]; g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; g.fillText(t, x, y + eh * .002);
     }
   }
   const b = items[0], last = items[items.length - 1];
-  rr(g, b.x - eh * .015, b.y - eh * .015, last.x + last.w - b.x + eh * .03, b.h + eh * .03, eh * .03); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill();
+  rr(g, b.x - eh * .015, b.y - eh * .015, last.x + last.w - b.x + eh * .03, last.y + last.h - b.y + eh * .03, eh * .03); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill();
   for (const it of items) drawItem(it, dwellProg(it.key, dwMs()));
   if (vr) { g.strokeStyle = '#fff'; g.lineWidth = eh * .005; const k = eh * .025;   // mirino per il tasto del visore
     g.beginPath(); g.moveTo(ew / 2 - k, eh / 2); g.lineTo(ew / 2 + k, eh / 2); g.moveTo(ew / 2, eh / 2 - k); g.lineTo(ew / 2, eh / 2 + k); g.stroke(); }
@@ -841,7 +841,7 @@ function wallFrame(now) {   // schermata "Parti del muro": la fotocamera con le 
     if (h.pinching) { g.globalAlpha = .5; g.fillStyle = '#c6ff00'; g.fill(); g.globalAlpha = 1; } });
   const lines = [landmarker ? 'Pizzica una parte del muro per sceglierla o toglierla' : 'Tocca una parte del muro per sceglierla o toglierla',
     vr ? 'Tasto del visore: sceglie la parte al centro (il mirino)' : 'Lo spray resterà solo dentro le parti scelte'];
-  const bw = Math.min(ew * .8, eh * 1.1), by = eh * .86;
+  const bw = Math.min(ew * .8, eh * 1.1), by = eh * (vr ? .8 : .86);
   rr(g, (ew - bw) / 2, by, bw, eh * .11, eh * .025); g.fillStyle = 'rgba(11,11,15,.78)'; g.fill();
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#c6ff00'; g.font = font(eh * .028, FB); g.fillText(tr(lines[0]), ew / 2, by + eh * .037, bw * .94);
   g.fillStyle = '#fff'; g.font = font(eh * .022, FS, 500); g.fillText(tr(lines[1]), ew / 2, by + eh * .077, bw * .94);
@@ -1138,9 +1138,10 @@ function tutNext() {
   tut.n = 0; tut.step = steps[pos + 1] ?? 5;
   if (tut.step === 5) { tut.done = T; store.set('graffiti-tutorial-done', true); }
 }
-function tutBox() { const ew = eye.width, eh = eye.height, w = Math.min(ew * .8, eh * 1.2), h = eh * .17; return {x: (ew - w) / 2, y: eh * .8 - h, w, h}; }
-function tutItems() { if (!tut || tut.step === 5) return []; const b = tutBox(), w = b.w * .24, h = b.h * .36;
-  return [{kind: 'btn', key: 'tutskip', label: 'Salta tutorial', sub: '', x: b.x + b.w - w - b.h * .14, y: b.y + b.h - h - b.h * .14, w, h, act: () => { tut = null; store.set('graffiti-tutorial-done', true); }}]; }
+function tutBox() { if (vr) { const w = eye.width * .84, h = eye.height * .25; return {x: (eye.width - w) / 2, y: eye.height * VR_BOTTOM - h, w, h}; }
+  const ew = eye.width, eh = eye.height, w = Math.min(ew * .8, eh * 1.2), h = eh * .17; return {x: (ew - w) / 2, y: eh * .8 - h, w, h}; }
+function tutItems() { if (!tut || tut.step === 5) return []; const b = tutBox(), w = b.w * (vr ? .36 : .24), h = b.h * (vr ? .25 : .36);
+  return [{kind: 'btn', key: 'tutskip', label: 'Salta tutorial', sub: '', x: b.x + b.w - w - b.h * .14, y: vr ? b.y + b.h * .07 : b.y + b.h - h - b.h * .14, w, h, big: vr, act: () => { tut = null; store.set('graffiti-tutorial-done', true); }}]; }
 function drawTut() {
   if (!tut) return;
   if (tut.step === 5 && T - tut.done > 3500) { tut = null; return; }
@@ -1149,13 +1150,13 @@ function drawTut() {
   rr(g, b.x, b.y, b.w, b.h, b.h * .22); g.fillStyle = 'rgba(14,14,20,.92)'; g.fill(); g.restore();
   rr(g, b.x, b.y, b.w, b.h, b.h * .22); g.strokeStyle = '#c6ff00'; g.lineWidth = 3; g.stroke();
   g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.fillStyle = '#c6ff00'; g.font = font(b.h * .2, FB);
-  g.fillText(tut.step === 5 ? tr('Tutorial completato!') : `${tr('Passo')} ${pos + 1}/${steps.length - 1}`, b.x + b.h * .2, b.y + b.h * .24);
-  g.fillStyle = '#fff'; g.font = font(b.h * .22, FB);
-  g.fillText(tr(TUT[tut.step]), b.x + b.h * .2, b.y + b.h * .6, b.w * (tut.step === 5 ? .9 : .66));
+  g.fillStyle = '#c6ff00'; g.font = font(b.h * (vr ? .14 : .2), FB);
+  g.fillText(tut.step === 5 ? tr('Tutorial completato!') : `${tr('Passo')} ${pos + 1}/${steps.length - 1}`, b.x + b.h * .2, b.y + b.h * (vr ? .2 : .24));
+  g.fillStyle = '#fff'; g.font = font(b.h * (vr ? .125 : .22), FB);
+  if (vr) wrap(tr(TUT[tut.step]), b.x + b.h * .2, b.y + b.h * .46, b.w - b.h * .4, b.h * .17); else g.fillText(tr(TUT[tut.step]), b.x + b.h * .2, b.y + b.h * .6, b.w * (tut.step === 5 ? .9 : .66));
   if (tut.step === 0 || tut.step === 1) {   // barra di avanzamento
-    const p = Math.min(tut.n / 40, 1); rr(g, b.x + b.h * .2, b.y + b.h * .8, b.w * .5, b.h * .07, b.h * .035); g.fillStyle = 'rgba(255,255,255,.15)'; g.fill();
-    rr(g, b.x + b.h * .2, b.y + b.h * .8, b.w * .5 * p, b.h * .07, b.h * .035); g.fillStyle = '#c6ff00'; g.fill();
+    const p = Math.min(tut.n / 40, 1); rr(g, b.x + b.h * .2, b.y + b.h * (vr ? .88 : .8), b.w * .5, b.h * .07, b.h * .035); g.fillStyle = 'rgba(255,255,255,.15)'; g.fill();
+    rr(g, b.x + b.h * .2, b.y + b.h * (vr ? .88 : .8), b.w * .5 * p, b.h * .07, b.h * .035); g.fillStyle = '#c6ff00'; g.fill();
   }
   for (const it of tutItems()) drawItem(it, dwellProg(it.key, dwMs()));
 }
@@ -1298,7 +1299,8 @@ function settingsSections() {
     ['Dimensione del testo', opt('Dimensione del testo', TEXT, 'text', 'testo')],
     ['Riquadro nel visore', opt('Riquadro nel visore', VR_SIZE, 'vrSize', 'riquadro', resize)],
     ['Distanza tra gli occhi', opt('Distanza tra gli occhi', VR_GAP, 'vrGap', 'occhi', resize)],
-    ['Altro', [{label: 'Fotocamera', sub: G.cam === 'back' ? 'dietro' : 'davanti', on: G.cam === 'back', act: switchCam}, tog('Vibrazione', 'vibe', () => buzz())]],
+    ['Altro', [{label: 'Fotocamera', sub: G.cam === 'back' ? 'dietro' : 'davanti', on: G.cam === 'back', act: switchCam}, tog('Vibrazione', 'vibe', () => buzz()),
+      ...(vr && SPOTIFY_CLIENT_ID ? [{label: 'Musica', sub: 'Spotify', act: () => toggleSheet('music')}] : [])]],
     ['Funzioni', [tog('Pugno = gomma', 'fist'), tog('Due mani', 'two', () => { hands[1].cursor = null; cards[1].open = false; }), tog('Barra rapida', 'quick'), tog('Suggerimenti', 'hints'), tog('Segui telecamera', 'vtrack', () => { VT.prev = null; vOff.x = vOff.y = 0; anchors.length = 0; })]],
     ['Generali', [
       {label: 'Specchia', sub: G.mirror ? 'sì' : 'no', on: G.mirror, act: () => { G.mirror = !G.mirror; for (const h of hands) h.cursor = null; }},
@@ -1308,19 +1310,19 @@ function settingsSections() {
       {label: 'Menu principale', sub: 'esci', danger: true, act: goHome}]]];
 }
 function sheetBox() {
-  const ew = eye.width, eh = eye.height, L = topLayout(), maxH = eh * .96 - (L.y + L.h + eh * .04);
+  const ew = eye.width, eh = eye.height, L = topLayout(), y0 = L.y + L.h + eh * (vr ? .02 : .04), maxH = menuBottom() - y0;
   if (sheet === 'music') {
-    const w = Math.min(ew * .45, eh * .85), pad = w * .04, th = w * .1, gap = w * .018, bh = w * .1, np = w * .17, cb = w * .09, tb = w * .075, rh = w * .12;
+    const w = vr ? ew * (1 - VR_X * 2) : Math.min(ew * .45, eh * .85), pad = w * .04, th = w * .1, gap = w * .018, bh = w * .1, np = w * .17, cb = w * .09, tb = w * .075, rh = w * .12;
     const top = th + pad * .5 + np + gap + cb + gap + tb + pad * .5;
-    const full = sp ? top + Math.max(3, musicRows().length) * rh + pad * .3 : th + pad * 2 + w * .36;
+    const full = sp ? top + Math.max(3, musicRows().length) * rh + pad * .3 : th + pad * 2 + w * (vr ? .46 : .36);
     const vh = Math.min(full, maxH); sheetScrollT = Math.max(0, Math.min(full - vh, sheetScrollT)); sheetScroll = Math.max(0, Math.min(full - vh, sheetScroll));
-    return {x: ew * .02, y: L.y + L.h + eh * .04, w, pad, th, gap, bh, np, cb, tb, rh, top, full, h: vh, scroll: sheetScroll};
+    return {x: ew * (vr ? VR_X : .02), y: y0, w, pad, th, gap, bh, np, cb, tb, rh, top, full, h: vh, scroll: sheetScroll};
   }
-  const size = w => { const pad = w * .04, th = w * .1, gap = w * .018, bw = (w - pad * 2 - gap * 4) / 5, bh = bw * .5, sh = w * .045;
-    return {w, pad, th, gap, bw, bh, sh, h: sheet === 'settings' ? th + pad + settingsSections().length * (sh + bh + gap) + pad * .5 : th + pad * 2 + w * .36}; };
-  const w0 = Math.min(ew * .6, eh * 1.1); let m = size(w0); if (m.h > maxH) m = size(Math.max(w0 * maxH / m.h, w0 * .8));
+  const size = w => { const pad = w * .04, th = w * .1, gap = w * .018, cols = vr ? 3 : 5, bw = (w - pad * 2 - gap * (cols - 1)) / cols, bh = bw * .5, sh = w * (vr ? .07 : .045);
+    return {w, pad, th, gap, cols, bw, bh, sh, h: sheet === 'settings' ? th + pad + settingsSections().reduce((a, [, l]) => a + sh + Math.ceil(l.length / cols) * (bh + gap), 0) + pad * .5 : th + pad * 2 + w * .36}; };
+  const w0 = vr ? ew * (1 - VR_X * 2) : Math.min(ew * .6, eh * 1.1); let m = size(w0); if (!vr && m.h > maxH) m = size(Math.max(w0 * maxH / m.h, w0 * .8));
   const vh = Math.min(m.h, maxH); sheetScrollT = Math.max(0, Math.min(m.h - vh, sheetScrollT)); sheetScroll = Math.max(0, Math.min(m.h - vh, sheetScroll));
-  return {x: sheet === 'settings' ? ew - m.w - ew * .02 : ew * .02, y: L.y + L.h + eh * .04, ...m, full: m.h, h: vh, scroll: sheetScroll};
+  return {x: vr ? ew * VR_X : sheet === 'settings' ? ew - m.w - ew * .02 : ew * .02, y: y0, ...m, full: m.h, h: vh, scroll: sheetScroll};
 }
 function sheetItems() {
   if (!sheet) return [];
@@ -1329,8 +1331,8 @@ function sheetItems() {
     let y = b.y + b.th + b.pad * .5 - b.scroll;
     settingsSections().forEach(([title, list], r) => {
       out.push({kind: 'head', label: title, x: b.x + b.pad, y: y + b.sh * .5});
-      list.forEach((d, j) => out.push({...d, kind: 'btn', key: `s${r}_${j}`, x: b.x + b.pad + j * (b.bw + b.gap), y: y + b.sh, w: b.bw, h: b.bh}));
-      y += b.sh + b.bh + b.gap;
+      list.forEach((d, j) => out.push({...d, kind: 'btn', key: `s${r}_${j}`, x: b.x + b.pad + (j % b.cols) * (b.bw + b.gap), y: y + b.sh + Math.floor(j / b.cols) * (b.bh + b.gap), w: b.bw, h: b.bh}));
+      y += b.sh + Math.ceil(list.length / b.cols) * (b.bh + b.gap);
     });
     const clip = [b.y + b.th, b.y + b.h - b.pad * .3]; out.slice(1).forEach(it => it.clip = clip);
   } else if (!sp) out.push({kind: 'btn', key: 'm1', label: 'Collega Spotify', sub: SPOTIFY_CLIENT_ID ? 'accedi con il tuo account' : 'manca il Client ID',
@@ -1410,14 +1412,35 @@ function drawGear(cx, cy, r, col) {
 }
 
 /* ---------- barra rapida in alto ---------- */
+// nel visore: menu grandi e lontani dai bordi, perché le lenti tagliano e sfocano gli angoli
+const VR_X = .07, VR_BOTTOM = .92, menuBottom = () => eye.height * (vr ? VR_BOTTOM : .96);
 function topLayout() {
+  if (vr) {   // solo l'essenziale: per ogni mano colore e gomma, al centro annulla e impostazioni
+    const ew = eye.width, eh = eye.height, u = Math.min(ew * .78 / 8.9, eh * .1), pw = u * 2.8, x0 = (ew - u * 8.9) / 2;
+    return {u, y: eh * .08, h: u * 1.25, x0, w: u * 8.9, pills: [{x: x0, w: pw}, {x: x0 + u * 6.1, w: pw}]};
+  }
   const ew = eye.width, eh = eye.height, units = 2.8 + 4 + .3 + 3 * 1.55 + .2;
   const u = Math.min(eh * .07, ew * .66 / (units * 2 + .6)), pw = u * units, y = eh * .02;
   const x0 = (ew - (pw * 2 + u * .6)) / 2;
   return {u, y, h: u * 1.25, pills: [{x: x0, w: pw}, {x: x0 + pw + u * .6, w: pw}]};
 }
 const pillOn = i => G.quick && (i === 0 || G.two);
+const toggleSheet = name => { sheet = sheet === name ? null : name; sheetScroll = sheetScrollT = 0; sheetOpenT = T; if (sheet === 'music') spOpen(); };
+function topItemsVR() {
+  const L = topLayout(), u = L.u, y = L.y + u * .125, out = [];
+  hands.forEach((h, i) => {
+    if (!pillOn(i)) return;
+    const x = L.pills[i].x, gomma = toolDefs(i).find(d => d.label === 'Gomma');
+    out.push({kind: 'color', key: `q${i}card`, x: x + u * .1, y, w: u, h: u, c: h.S.color[1], num: i + 1, on: cards[i].open,
+      act: () => { if (cards[i].open) { cards[i].open = false; return; } const o = cards[1 - i], side = i ? 'R' : 'L'; openCard(i, o.open && o.side === side ? (i ? 'L' : 'R') : side); }});
+    out.push({...gomma, kind: 'btn', key: `q${i}gomma`, sub: '', big: true, x: x + u * 1.15, y, w: u * 1.5, h: u});
+  });
+  if (G.quick) out.push({...toolDefs(0).find(d => d.label === 'Annulla'), kind: 'btn', key: 'qundo', sub: '', big: true, solid: true, x: L.x0 + u * 2.95, y, w: u * 1.75, h: u});
+  out.push({kind: 'icon', icon: 'gear', key: 'qgear', x: L.x0 + u * 4.85, y: L.y + u * .05, w: u * 1.15, h: u * 1.15, on: sheet === 'settings', act: () => toggleSheet('settings')});
+  return out;
+}
 function topItems() {
+  if (vr) return topItemsVR();
   const L = topLayout(), u = L.u, out = [];
   hands.forEach((h, i) => {
     if (!pillOn(i)) return;
@@ -1428,24 +1451,24 @@ function topItems() {
     for (const d of favTools(i)) { out.push({...d, kind: 'btn', key: `q${i}t${d.label}`, x, y, w: u * 1.45, h: u}); x += u * 1.55; }
   });
   const ew = eye.width, cs = L.h;
-  if (SPOTIFY_CLIENT_ID) out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => { sheet = sheet === 'music' ? null : 'music'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; if (sheet === 'music') spOpen(); }});
-  out.push({kind: 'icon', icon: 'gear', key: 'qgear', x: ew * .985 - cs, y: L.y, w: cs, h: cs, on: sheet === 'settings', act: () => { sheet = sheet === 'settings' ? null : 'settings'; sheetScroll = sheetScrollT = 0; sheetOpenT = T; }});
+  if (SPOTIFY_CLIENT_ID) out.push({kind: 'icon', icon: 'music', key: 'qmusic', x: ew * .015, y: L.y, w: cs, h: cs, on: sheet === 'music', act: () => toggleSheet('music')});
+  out.push({kind: 'icon', icon: 'gear', key: 'qgear', x: ew * .985 - cs, y: L.y, w: cs, h: cs, on: sheet === 'settings', act: () => toggleSheet('settings')});
   return out;
 }
-const inTop = p => { const L = topLayout(); return p.y >= L.y && p.y <= L.y + L.h && (L.pills.some((q, i) => pillOn(i) && p.x >= q.x && p.x <= q.x + q.w) || !!hit(topItems(), p)); };
+const inTop = p => { const L = topLayout(); if (vr && G.quick) return p.y >= L.y && p.y <= L.y + L.h && p.x >= L.x0 && p.x <= (G.two ? L.x0 + L.w : L.x0 + L.u * 6); return p.y >= L.y && p.y <= L.y + L.h && (L.pills.some((q, i) => pillOn(i) && p.x >= q.x && p.x <= q.x + q.w) || !!hit(topItems(), p)); };
 
 /* ---------- schede volanti delle mani (con le tab) ---------- */
 const TABS = () => G.expert ? ['Colori', 'Strumenti', 'Tecniche'] : ['Colori', 'Strumenti'];
 function cardBox(i) {   // scheda stretta e verticale: quello che non ci sta si raggiunge scorrendo
   const ew = eye.width, eh = eye.height, L = topLayout(), c = cards[i], tabs = TABS();
   const tab = tabs[Math.min(c.tab, tabs.length - 1)];
-  const w = Math.min(ew * .2, eh * .36), pad = w * .06, inner = w - pad * 2, cell = inner / 3, gap = cell * .12;
-  const bh = cell * .72, th = cell * .85, tb = cell * .6, desc = tab === 'Colori' ? 0 : bh * 1.6;
+  const w = vr ? Math.min(ew * .42, eh * .6) : Math.min(ew * .2, eh * .36), pad = w * .06, inner = w - pad * 2, cell = inner / 3, gap = cell * .12;
+  const bh = cell * (vr ? .9 : .72), th = cell * (vr ? .68 : .85), tb = cell * .6, desc = tab === 'Colori' || (vr && tut) ? 0 : bh * (vr ? 1.25 : 1.6);
   let content;
   if (tab === 'Colori') content = (G.expert ? (bh + gap) * 2 + gap : 0) + bh + gap * 2 + (c.wheel ? inner : Math.ceil(COLORS.length / 3) * cell);
   else content = Math.ceil((tab === 'Strumenti' ? toolDefs(i) : techDefs(i)).length / 2) * (bh + gap);
-  const full = th + tb + pad * 1.6 + content + pad + desc, maxH = eh * .96 - (L.y + L.h + eh * .04), vh = Math.min(full, maxH);
-  if (c.x === null) { c.x = c.side === 'L' ? ew * .02 : ew - w - ew * .02; c.y = L.y + L.h + eh * .04; }
+  const full = th + tb + pad * 1.6 + content + pad + desc, maxH = (vr && tut ? tutBox().y - eh * .02 : menuBottom()) - (L.y + L.h + eh * (vr ? .02 : .04)), vh = Math.min(full, maxH), mx = ew * (vr ? VR_X : .02);
+  if (c.x === null) { c.x = c.side === 'L' ? mx : ew - w - mx; c.y = L.y + L.h + eh * (vr ? .02 : .04); }
   c.x = Math.max(0, Math.min(ew - w, c.x)); c.y = Math.max(0, Math.min(eh - vh, c.y));
   c.scrollT = Math.max(0, Math.min(full - vh, c.scrollT || 0)); c.scroll = Math.max(0, Math.min(full - vh, c.scroll || 0));
   return {x: c.x, y: c.y + Math.sin(T / 1400 + i * 2.1) * eh * .005, w, pad, cell, bh, gap, th, tb, desc, full, h: vh, scroll: c.scroll};
@@ -1547,6 +1570,7 @@ function drawItemRaw(it, prog) {
     const cx = it.x + it.w / 2, cy = it.y + it.h / 2, r = it.w * .36;
     g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = it.c; g.fill();
     g.lineWidth = it.on ? r * .22 : r * .08; g.strokeStyle = it.on ? '#c6ff00' : 'rgba(255,255,255,.5)'; g.stroke();
+    if (it.num) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(r, FB); g.lineWidth = r * .3; g.strokeStyle = '#0b0b0f'; g.strokeText(it.num, cx, cy); g.fillStyle = '#fff'; g.fillText(it.num, cx, cy); }
     if (prog) { g.beginPath(); g.arc(cx, cy, r * 1.3, -1.571, -1.571 + prog * 6.283); g.strokeStyle = '#fff'; g.lineWidth = r * .16; g.stroke(); }
     return;
   }
@@ -1557,12 +1581,13 @@ function drawItemRaw(it, prog) {
     g.fillText(tr(it.label), it.x + it.w / 2, it.y + it.h * .53, it.w * .9); return;
   }
   rr(g, it.x, it.y, it.w, it.h, it.h * .2);
+  if (it.solid) { g.fillStyle = 'rgba(11,11,15,.8)'; g.fill(); }
   g.fillStyle = it.on ? '#c6ff00' : it.danger ? 'rgba(255,45,45,.25)' : 'rgba(255,255,255,.1)'; g.fill();
   if (prog) { g.save(); g.clip(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(it.x, it.y, it.w * prog, it.h); g.restore(); }
   let tx = it.x + it.w / 2, tw = it.w * .9;
   if (it.swatch) { const r = it.h * .22; g.beginPath(); g.arc(it.x + it.h * .4, it.y + it.h / 2, r, 0, 7); g.fillStyle = it.swatch; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); tx += it.h * .3; tw -= it.h * .6; }
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = it.on ? '#0b0b0f' : '#fff';
-  g.font = font(Math.min(it.h * .3, it.w * .17), FB);
+  g.font = font(it.big ? it.h * .38 : Math.min(it.h * .3, it.w * .17), FB);
   g.fillText(tr(it.label), tx, it.y + it.h * (it.sub ? .38 : .52), tw);
   if (it.sub) { g.globalAlpha = .7; g.font = font(Math.min(it.h * .19, it.w * .12), FS, 500); g.fillText(tr(it.sub), tx, it.y + it.h * .74, tw); g.globalAlpha = 1; }
 }
@@ -1586,7 +1611,7 @@ function drawCardRaw(i) {
   for (const it of list.slice(2)) drawItem(it, dwellProg(it.key, it.kind === 'tab' ? dwMs() * .7 : dwMs()));
   // spiegazione della tecnica o del cap sotto la mano
   const tab = TABS()[cards[i].tab];
-  if (tab !== 'Colori') {
+  if (b.desc) {
     const hov = hands.map(x => x.cursor && list.find(it => it.desc && x.dwell.key === it.key)).find(Boolean);
     const txt = hov ? hov.desc : tab === 'Tecniche' ? 'Tieni la mano su una tecnica per accenderla o spegnerla.' : null;
     if (txt) { g.fillStyle = 'rgba(255,255,255,.75)'; g.font = font(b.bh * .26, FS, 500); g.textAlign = 'left'; wrap(tr(txt), b.x + b.pad, b.y + b.h - b.desc + b.bh * .1, b.w - b.pad * 2, b.bh * .3); }
@@ -1597,13 +1622,21 @@ function wrap(t, x, y, w, lh) {
   for (const wd of words) { const test = line ? line + ' ' + wd : wd; if (g.measureText(test).width > w && line) { g.fillText(line, x, yy); line = wd; yy += lh; } else line = test; }
   g.fillText(line, x, yy);
 }
+function sideTab(side) {   // linguetta "Menu": nel visore più grande e staccata dal bordo
+  const ew = eye.width, eh = eye.height, w = eh * (vr ? .1 : .055), h = eh * (vr ? .32 : .26), m = vr ? ew * VR_X : 0;
+  return {x: side === 'L' ? m : ew - w - m, y: eh / 2 - h / 2, w, h};
+}
+function onSide(side, p) {   // la mano è sulla linguetta (nel visore) o sul bordo dello schermo
+  const ew = eye.width; if (!vr) return side === 'L' ? p.x < ew * .08 : p.x > ew * .92;
+  const t = sideTab(side), k = t.w * .3; return p.y > t.y - k && p.y < t.y + t.h + k && (side === 'L' ? p.x < t.x + t.w + k : p.x > t.x - k);
+}
 function drawTabs() {
-  const ew = eye.width, eh = eye.height, tw = eh * .055, th = eh * .26;
+  const eh = eye.height, {w: tw, h: th} = sideTab('L');
   if (cards[0].open && cards[1].open) return;
   ['L', 'R'].forEach(side => {
     if (cards.some(c => c.open && c.side === side)) return;   // scheda aperta da questo lato: la linguetta sparisce finché non la chiudi
-    const x = side === 'L' ? 0 : ew - tw, prog = dwellProg('open' + side, 350);
-    rr(g, x - (side === 'L' ? 12 : 0), eh / 2 - th / 2, tw + 12, th, tw * .5);
+    const x = sideTab(side).x, prog = dwellProg('open' + side, 350);
+    if (vr) rr(g, x, eh / 2 - th / 2, tw, th, tw * .3); else rr(g, x - (side === 'L' ? 12 : 0), eh / 2 - th / 2, tw + 12, th, tw * .5);
     g.fillStyle = prog ? `rgba(198,255,0,${.4 + prog * .5})` : 'rgba(11,11,15,.72)'; g.fill();
     g.save(); g.translate(x + tw / 2, eh / 2); g.rotate(side === 'L' ? -Math.PI / 2 : Math.PI / 2);
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(tw * .55, FB);
@@ -1616,6 +1649,7 @@ function drawTop() {
     if (!pillOn(i)) return;
     const p = L.pills[i], cy = L.y + L.h / 2;
     rr(g, p.x, L.y, p.w, L.h, L.h / 2); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill(); g.strokeStyle = h.ring; g.globalAlpha = .5; g.lineWidth = 2; g.stroke(); g.globalAlpha = 1;
+    if (vr) return;
     g.beginPath(); g.arc(p.x + u * .55, cy, u * .3, 0, 7); g.fillStyle = h.S.eraser ? '#ffb3c7' : h.S.color[1]; g.fill(); g.strokeStyle = h.ring; g.lineWidth = 2; g.stroke();
     g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle';
     g.font = font(u * .3, FB); g.fillText(tr(h.name), p.x + u * .98, cy - u * .16, u * 1.75);
@@ -1623,7 +1657,7 @@ function drawTop() {
     g.fillText(h.S.eraser ? tr('Gomma') : `${tr(h.S.color[0])} · ${tr(h.S.cap)}`, p.x + u * .98, cy + u * .2, u * 1.75); g.globalAlpha = 1;
   });
   for (const it of list) drawItem(it, dwellProg(it.key, dwMs() * .85));
-  if (u >= eh * .06 && G.quick) {
+  if (!vr && u >= eh * .06 && G.quick) {
     g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.75)'; g.font = font(Math.max(eh * .022, u * .22), FB);
     L.pills.forEach((p, i) => { if (!pillOn(i)) return; g.fillText(tr('Recenti'), p.x + u * 4.8, L.y + L.h + u * .28); g.fillText(tr('Più usati'), p.x + u * 9.4, L.y + L.h + u * .28); });
   }
@@ -1775,7 +1809,7 @@ function loop(now) {
   trackHand(now);
   if (phase === 'calib') { drawVideo(g); drawWorld(g); drawCalib(now); present(); return; }
   if (phase === 'wall') { wallFrame(now); present(); return; }
-  const ew = eye.width, eh = eye.height, edge = ew * .08, tItems = topItems(), sprayAt = [], tutI = tutItems();
+  const ew = eye.width, eh = eye.height, tItems = topItems(), sprayAt = [], tutI = tutItems();
 
   hands.forEach((h, k) => {
     const c = h.cursor;
@@ -1803,8 +1837,8 @@ function loop(now) {
     if (inTop(c)) { const it = hit(tItems, c); if (it && !h.fist) dwellOn(h, it.key, dwMs() * .85, it.act); else noDwell(h); h.lastW = null; return; }
     const ti = hit(tutI, c); if (ti && !h.fist) { dwellOn(h, ti.key, dwMs(), ti.act); return; }
     if (h.fist) { noDwell(h); sprayAt.push([c, h, true, false]); return; }
-    if (!h.pinching && c.x < edge && !cards[k].open) { dwellOn(h, 'openL', 350, () => openCard(k, 'L')); return; }
-    if (!h.pinching && c.x > ew - edge && !cards[k].open) { dwellOn(h, 'openR', 350, () => openCard(k, 'R')); return; }
+    if (!h.pinching && onSide('L', c) && !cards[k].open) { dwellOn(h, 'openL', 350, () => openCard(k, 'L')); return; }
+    if (!h.pinching && onSide('R', c) && !cards[k].open) { dwellOn(h, 'openR', 350, () => openCard(k, 'R')); return; }
     noDwell(h);
     if (h.pinching) sprayAt.push([c, h, false, startPinch]); else h.lastW = null;
   });
@@ -1844,9 +1878,9 @@ function loop(now) {
   });
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const nHands = hands.filter(h => h.cursor).length;
-  if (!drawToast(now) && landmarker && G.hints && !tut) {
+  if (!drawToast(now) && landmarker && G.hints && !tut && !(vr && (sheet || cards.some(c => c.open)))) {
     g.fillStyle = 'rgba(255,255,255,.85)'; g.font = font(eh * .034, FS, 600);
-    g.fillText(nHands ? `${tr('Mani riconosciute')}: ${nHands} ${tr('di')} ${G.two ? 2 : 1}` : tr('Mostra le mani alla fotocamera'), ew / 2, eh * .94);
+    g.fillText(nHands ? `${tr('Mani riconosciute')}: ${nHands} ${tr('di')} ${G.two ? 2 : 1}` : tr('Mostra le mani alla fotocamera'), ew / 2, eh * (vr ? .88 : .94), ew * .84);
   }
   present();
 }
@@ -1855,9 +1889,9 @@ function drawToast(now) {
   if (!toast.txt || tAge >= 1600) return false;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.globalAlpha = Math.min(1, (1600 - tAge) / 300); g.font = font(eh * .04, FB);
-  const tw = g.measureText(toast.txt).width + eh * .07, ty = phase === 'wall' ? eh * .2 : tut ? eh * .1 + topLayout().h : eh * .86;
+  const tw = Math.min(g.measureText(toast.txt).width + eh * .07, ew * (vr ? .86 : .98)), ty = phase === 'wall' ? eh * (vr ? .33 : .2) : tut ? topLayout().y + topLayout().h + eh * (vr ? .02 : .08) : eh * (vr ? .82 : .86);
   rr(g, ew / 2 - tw / 2, ty, tw, eh * .075, eh * .0375); g.fillStyle = '#c6ff00'; g.fill();
-  g.fillStyle = '#0b0b0f'; g.fillText(toast.txt, ew / 2, ty + eh * .04); g.globalAlpha = 1;
+  g.fillStyle = '#0b0b0f'; g.fillText(toast.txt, ew / 2, ty + eh * .04, tw - eh * .05); g.globalAlpha = 1;
   return true;
 }
 function present() {
