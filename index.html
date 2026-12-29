@@ -200,7 +200,7 @@ const EN = {
   'Spruzzo leggero e largo per sfumature e ombreggiature.': 'Light, wide spray for blends and shading.',
   'Ago: linea sottilissima per i dettagli.': 'Needle: very thin line for details.', 'Soft: bordi morbidi per sfumare.': 'Soft: soft edges for blending.',
   'Calligrafia: getto piatto, linee a scalpello.': 'Calligraphy: flat jet, chisel lines.', 'Ago': 'Needle',
-  'Ora prova a spruzzare': 'Now try spraying', 'Ora usa una mano sola': 'Now use just one hand', 'Unisci indice e pollice per cliccare': 'Pinch index and thumb to click',
+  'Ora usa una mano sola': 'Now use just one hand', 'Unisci indice e pollice per cliccare': 'Pinch index and thumb to click',
   'Passo': 'Step', 'Salta tutorial': 'Skip tutorial', 'Bravo!': 'Nice!', 'Tutorial completato!': 'Tutorial complete!',
   'Unisci pollice e indice e spruzza sul muro': 'Pinch thumb and index and spray on the wall',
   'Chiudi il pugno e passa sopra la vernice per cancellare': 'Close your fist and move over the paint to erase',
@@ -208,19 +208,9 @@ const EN = {
   'Tieni la mano ferma su un colore per sceglierlo': 'Hold your hand still on a color to pick it',
   'Apri la scheda Tecniche e accendi una tecnica': 'Open the Techniques tab and turn on a technique',
   'Ora sei pronto. Buon divertimento!': 'Now you are ready. Have fun!',
-  'Muro': 'Wall', 'scegli le parti': 'pick the parts', 'Stencil': 'Stencil', 'attivo': 'on', 'spento': 'off', 'nessuna parte': 'no parts',
-  'Stencil attivo': 'Stencil on', 'Stencil spento': 'Stencil off', 'Trova muro': 'Find wall',
-  'Togli tutto': 'Clear all', 'Fatto': 'Done', 'torna a dipingere': 'back to painting', 'Parti del muro': 'Wall parts',
-  'Parte aggiunta': 'Part added', 'Parte tolta': 'Part removed', 'Qui non trovo una parte del muro': 'No wall part here',
-  'Muro trovato': 'Wall found', 'Non trovo il muro: inquadralo meglio': 'Can’t find the wall: frame it better', 'Parti tolte': 'Parts cleared',
-  'Nessuna parte scelta: dipingi ovunque': 'No parts picked: paint anywhere',
-  'Pizzica una parte del muro per sceglierla o toglierla': 'Pinch a part of the wall to pick or remove it',
-  'Tocca una parte del muro per sceglierla o toglierla': 'Tap a part of the wall to pick or remove it',
-  'Tasto del visore: sceglie la parte al centro (il mirino)': 'Headset button: picks the part in the center (the crosshair)',
-  'Lo spray resterà solo dentro le parti scelte': 'The spray will stay inside the picked parts',
-  'Trova pavimento': 'Find floor', 'davanti a te': 'in front of you', 'sotto di te': 'below you', 'MURO': 'WALL', 'PAVIMENTO': 'FLOOR', 'SOFFITTO': 'CEILING',
+  'attivo': 'on', 'spento': 'off',
   'Fotocamera': 'Camera', 'dietro': 'back', 'davanti': 'front', 'Fotocamera posteriore': 'Back camera', 'Fotocamera frontale': 'Front camera',
-  'Non riesco a girare la fotocamera': 'Can’t switch the camera', 'Fotocamera non disponibile': 'Camera not available', 'Pavimento trovato': 'Floor found', 'Non trovo il pavimento: inquadralo meglio': 'Can’t find the floor: frame it better'};
+  'Non riesco a girare la fotocamera': 'Can’t switch the camera', 'Fotocamera non disponibile': 'Camera not available', };
 const tr = t => G.lang === 'en' ? (EN[t] ?? t) : t;
 function applyLang() {
   document.documentElement.lang = G.lang;
@@ -288,9 +278,9 @@ const TEXT = {Piccolo: .85, Normale: 1, Grande: 1.2, 'Molto grande': 1.4};
 const font = (px, fam, w = 400) => `${w} ${Math.round(px * (TEXT[G.text] || 1))}px ${fam}`;
 
 // cap: r = raggio in gradi, soft = quanto è sfumato, flat = getto piatto (calligrafia)
-const CAPS = {Ago: {r: .55, soft: .2, ex: true, desc: 'Ago: linea sottilissima per i dettagli.'}, Skinny: {r: 1, soft: .4}, Medio: {r: 2.2, soft: .5},
-  Soft: {r: 2.8, soft: 1, ex: true, desc: 'Soft: bordi morbidi per sfumare.'}, Fat: {r: 4.2, soft: .55},
-  Calligrafia: {r: 2.6, soft: .3, flat: true, ex: true, desc: 'Calligrafia: getto piatto, linee a scalpello.'}};
+const CAPS = {Ago: {r: .4, soft: .2, ex: true, desc: 'Ago: linea sottilissima per i dettagli.'}, Skinny: {r: .65, soft: .4}, Medio: {r: 1.35, soft: .5},
+  Soft: {r: 1.8, soft: 1, ex: true, desc: 'Soft: bordi morbidi per sfumare.'}, Fat: {r: 2.7, soft: .55},
+  Calligrafia: {r: 1.7, soft: .3, flat: true, ex: true, desc: 'Calligrafia: getto piatto, linee a scalpello.'}};
 // visore: grandezza di ogni riquadro (rispetto a mezzo schermo) e distanza tra i centri (1 = centro di ogni metà; le lenti di solito sono più vicine)
 const VR_SIZE = {Piccolo: .66, Medio: .88, Grande: .96, Pieno: 1}, VR_GAP = {Vicinissimi: .7, Vicini: .76, Normale: .82, Larghi: .88, Lontani: .96};
 const PRESS = {Leggera: .45, Media: 1, Forte: 1.7};
@@ -330,8 +320,9 @@ window.graffiti = {hands, get phase() { return phase; }, get tut() { return tut;
 const say = t => toast = {txt: tr(t), t: performance.now()};
 const vOff = {x: 0, y: 0};   // spostamento della vista misurato dalla telecamera (gradi)
 const viewYaw = () => yaw + vOff.x, viewPitch = () => Math.max(-45, Math.min(45, pitch + vOff.y));
-const recenter = () => { yaw = HOME_YAW; pitch = 0; vOff.x = vOff.y = 0; VT.prev = null; anchors.length = 0; say('Vista ricentrata'); };
+const recenter = () => { yaw = sen.yaw = HOME_YAW; pitch = sen.pitch = 0; sen.log.length = 0; vOff.x = vOff.y = 0; VT.prev = null; anchors.length = 0; say('Vista ricentrata'); };
 
+const sen = {yaw: HOME_YAW, pitch: 0, roll: 0, log: []};   // direzione del telefono secondo i sensori, adesso
 function onMotion(e) {
   const r = e.rotationRate, a = e.accelerationIncludingGravity, now = performance.now();
   const dt = lastMotion ? Math.min((now - lastMotion) / 1000, .1) : 0; lastMotion = now;
@@ -339,19 +330,37 @@ function onMotion(e) {
   // da assi del telefono (x, y) ad assi dello schermo (destra, su), in verticale e in orizzontale
   const toScreen = (vx, vy) => ang === 90 ? [-vy, vx] : ang === 180 ? [-vx, -vy] : ang === 270 ? [vy, -vx] : [vx, vy];
   if (r && r.beta != null) {   // giroscopio: rotazione veloce e precisa
-    const [rr, ru] = toScreen(r.beta, r.gamma), c = Math.cos(roll), sn = Math.sin(roll);
-    yaw -= (ru * c + rr * sn) * dt;
-    pitch += (rr * c - ru * sn) * dt;
-    roll += (r.alpha || 0) * dt * Math.PI / 180;
+    const [rr, ru] = toScreen(r.beta, r.gamma), c = Math.cos(sen.roll), sn = Math.sin(sen.roll);
+    sen.yaw -= (ru * c + rr * sn) * dt;
+    sen.pitch += (rr * c - ru * sn) * dt;
+    sen.roll += (r.alpha || 0) * dt * Math.PI / 180;
   }
   if (a && a.x != null) {   // gravità: corregge piano piano inclinazione e su/giù, così non si spostano col tempo
     const [gr, gu] = toScreen(a.x, a.y), n = Math.hypot(gr, gu, a.z || 0), side = Math.hypot(gr, gu);
     if (n > 7 && n < 12.5) {
-      const aPitch = -Math.atan2(a.z || 0, side) * 180 / Math.PI; pitch += (aPitch - pitch) * .03;
-      if (side > 4) { let d = Math.atan2(gr, gu) - roll; d = Math.atan2(Math.sin(d), Math.cos(d)); roll += d * .04; }
+      const aPitch = -Math.atan2(a.z || 0, side) * 180 / Math.PI; sen.pitch += (aPitch - sen.pitch) * .03;
+      if (side > 4) { let d = Math.atan2(gr, gu) - sen.roll; d = Math.atan2(Math.sin(d), Math.cos(d)); sen.roll += d * .04; }
     }
   }
-  pitch = Math.max(-45, Math.min(45, pitch));
+  sen.pitch = Math.max(-45, Math.min(45, sen.pitch));
+  sen.log.push([now, sen.yaw, sen.pitch, sen.roll]); if (sen.log.length > 90) sen.log.shift();
+}
+/* L'immagine della fotocamera arriva un attimo dopo il giroscopio: la vernice usa la direzione che avevi quando
+   l'immagine è stata ripresa, così girandoti non scivola sul muro. */
+let poseT = -1, camLag = 70;
+function latchPose(now) {
+  if (video.videoWidth && !video.paused) {
+    if (video.currentTime === poseT) return;
+    poseT = video.currentTime;
+  }
+  const t = video.videoWidth ? now - camLag : now; let q = null;
+  for (let i = sen.log.length - 1; i >= 0; i--) if (sen.log[i][0] <= t) { q = sen.log[i]; break; }
+  if (q) [, yaw, pitch, roll] = q; else { yaw = sen.yaw; pitch = sen.pitch; roll = sen.roll; }
+}
+function watchLag() {   // quanto è vecchia l'immagine, quando il telefono lo dice
+  if (!video.requestVideoFrameCallback) return;
+  const f = (now, m) => { const d = m.captureTime ? performance.now() - m.captureTime : 0; if (d > 5 && d < 250) camLag += (d - camLag) * .1; video.requestVideoFrameCallback(f); };
+  video.requestVideoFrameCallback(f);
 }
 /* ---------- tracciamento visivo: confronta un fotogramma con il precedente per capire di quanto si è spostata la telecamera ---------- */
 const VT = {w: 80, h: 0, cv: null, cx: null, prev: null, pmask: null, t: -1, yaw: 0, pitch: 0};
@@ -501,7 +510,7 @@ async function start(isVR, withTutorial) {
   tut = withTutorial ? {step: 0, n: 0, done: 0} : null;
   sheet = null; cards.forEach(c => { c.open = false; c.x = null; });
   show(null); resize();
-  if (!running) { running = true; requestAnimationFrame(loop); }
+  if (!running) { running = true; requestAnimationFrame(loop); if (!watchLag.on) { watchLag.on = true; watchLag(); } }
 }
 const camWant = c => ({video: {facingMode: c, width: {ideal: 1280}, height: {ideal: 720}}, audio: false});
 async function openCam(cam) {   // cam: 'back' (verso il muro) o 'front' (verso di te)
@@ -536,7 +545,7 @@ async function switchCam() {   // gira la fotocamera: dietro (dipingi il muro) �
     G.cam = old; say('Non riesco a girare la fotocamera');
     try { useStream(await openCam(old)); await video.play(); } catch (e2) {}
   }
-  lastVideoTime = -1; lastDets = []; VT.prev = null; WS.lab = null;
+  lastVideoTime = -1; lastDets = []; VT.prev = null;
   for (const h of hands) { h.cursor = null; h.disp = null; }
   resize(); camBusy = false;
 }
@@ -544,7 +553,7 @@ async function reopenCam() {   // riaccende la fotocamera (es. dopo che l'app è
   if (camBusy) return; camBusy = true;
   try { video.srcObject?.getTracks().forEach(t => t.stop()); useStream(await openCam(G.cam)); await video.play(); }
   catch (e) { say('Fotocamera non disponibile'); }
-  lastVideoTime = -1; lastDets = []; VT.prev = null; WS.lab = null;
+  lastVideoTime = -1; lastDets = []; VT.prev = null;
   for (const h of hands) { h.cursor = null; h.disp = null; }
   camBusy = false;
 }
@@ -618,6 +627,7 @@ function drawCam(gc, src) {   // disegna sullo schermo un'immagine allineata all
 }
 /* ---------- la mano davanti alla vernice: ritaglio la mano dal video e la ridisegno sopra il muro dipinto ---------- */
 const handCv = document.createElement('canvas'), hcx = handCv.getContext('2d'), maskCv = document.createElement('canvas'), mcx = maskCv.getContext('2d');
+const aim = h => h.fist || !h.dir ? h.cursor : {x: h.cursor.x + h.dir.x * h.ref * .35, y: h.cursor.y + h.dir.y * h.ref * .35};   // lo spruzzo arriva un po' oltre le dita, sul muro
 function drawHandsFront(gc) {
   if (!backCam || !video.videoWidth || !lastDets.length) return;
   const ew = eye.width, eh = eye.height;
@@ -642,7 +652,7 @@ function drawHandsFront(gc) {
     mcx.closePath(); mcx.fill();
   }
   mcx.globalCompositeOperation = 'destination-out';   // mentre spruzzi la vernice si vede subito, anche tra le dita
-  for (const h of hands) if (h.cursor && h.pinching) { mcx.beginPath(); mcx.arc(h.cursor.x, h.cursor.y, Math.max(eh * .03, CAPS[h.S.cap].r * distMult(h) * ew / FOV * 1.3), 0, 7); mcx.fill(); }
+  for (const h of hands) if (h.cursor && h.pinching) { mcx.beginPath(); mcx.arc(aim(h).x, aim(h).y, Math.max(eh * .03, CAPS[h.S.cap].r * distMult(h) * ew / FOV * 1.3), 0, 7); mcx.fill(); }
   hcx.drawImage(maskCv, 0, 0, ew, eh);
   hcx.globalCompositeOperation = 'source-in'; drawCam(hcx, camFrame()); hcx.globalCompositeOperation = 'source-over';
   gc.drawImage(handCv, 0, 0, ew, eh);
@@ -652,238 +662,18 @@ function drawVideo(gc) {
   drawCam(gc, camFrame());
 }
 
-/* ---------- muro vero: trova le parti del muro nella fotocamera e le usa come stencil ----------
-   La fotocamera del telefono non misura la profondità: le parti si riconoscono dal colore (intonaco, mattoni,
-   porta, finestra, zoccolo…). Quelle scelte diventano una zona fissata nel mondo e lo spray resta lì dentro,
-   come con il nastro da carrozziere. */
-const zone = document.createElement('canvas'); zone.width = world.width; zone.height = world.height;
-const zg = zone.getContext('2d');
-const zoneLine = document.createElement('canvas'); zoneLine.width = world.width / 2; zoneLine.height = world.height / 2;   // bordo della zona, per vederla mentre dipingi
-const zl = zoneLine.getContext('2d'), zoneTmp = document.createElement('canvas'); zoneTmp.width = zoneLine.width; zoneTmp.height = zoneLine.height;
-let zoneHas = false, zoneOn = false, mrect = null, clipNow = false;
-const WS = {w: 112, h: 0, cv: null, cx: null, ov: null, lab: null, rc: {}, t: 0, kind: {}, at: []};
-let wallAuto = false;   // la schermata del muro si apre da sola una volta, dopo la calibrazione, con la fotocamera posteriore
-const PART_RGB = [[255, 43, 214], [0, 199, 255], [255, 179, 0], [124, 77, 255], [0, 230, 118], [255, 82, 82], [24, 255, 255], [255, 145, 0], [255, 255, 255], [160, 160, 255]];
-const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-
-function segmentWall() {
-  const vw = video.videoWidth, vh = video.videoHeight; if (!vw || video.readyState < 2) return;
-  const W = WS.w, H = Math.max(8, Math.round(W * vh / vw)), N = W * H;
-  if (!WS.cv || WS.h !== H) { WS.cv = mkCanvas(W, H); WS.cx = WS.cv.getContext('2d', {willReadFrequently: true}); WS.ov = mkCanvas(W, H); WS.h = H; }
-  WS.cx.drawImage(video, 0, 0, W, H);
-  const d = WS.cx.getImageData(0, 0, W, H).data;
-  // tre canali: luce (pesa poco, così le ombre morbide non spezzano il muro) e due di colore
-  const f = [new Float32Array(N), new Float32Array(N), new Float32Array(N)], tmp = new Float32Array(N);
-  for (let i = 0; i < N; i++) { const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2];
-    f[0][i] = (r * .3 + gg * .59 + b * .11) * .5; f[1][i] = r - gg; f[2][i] = (r + gg) / 2 - b; }
-  // sfocatura: fughe dei mattoni, grana dell'intonaco e rumore della fotocamera non contano
-  for (const a of f) for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = x > 0 ? a[i - 1] : a[i], r = x < W - 1 ? a[i + 1] : a[i]; tmp[i] = (l + a[i] + r) / 3; }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, u = y > 0 ? tmp[i - W] : tmp[i], dn = y < H - 1 ? tmp[i + W] : tmp[i]; a[i] = (u + tmp[i] + dn) / 3; }
-  }
-  // con la testa quasi ferma medio i fotogrammi: i bordi delle parti non ballano
-  const vy = viewYaw(), vp = viewPitch(), still = WS.ema && WS.ema[0].length === N && Math.abs(vy - WS.ey) + Math.abs(vp - WS.ep) < .6;
-  if (still) f.forEach((a, c) => { const e = WS.ema[c]; for (let i = 0; i < N; i++) a[i] = e[i] + (a[i] - e[i]) * .35; });
-  WS.ema = f; WS.ey = vy; WS.ep = vp;
-  // le mani non sono muro: le salto, poi le riempio con la parte che hanno intorno
-  const hand = new Uint8Array(N), boxes = [];
-  for (const det of lastDets) if (det.box) {
-    const [x0, y0, x1, y1] = det.box, mx = (x1 - x0) * .2 + .02, my = (y1 - y0) * .2 + .02;
-    const b = [Math.max(0, Math.floor((x0 - mx) * W)), Math.max(0, Math.floor((y0 - my) * H)), Math.min(W, Math.ceil((x1 + mx) * W)), Math.min(H, Math.ceil((y1 + my) * H))];
-    for (let y = b[1]; y < b[3]; y++) for (let x = b[0]; x < b[2]; x++) hand[y * W + x] = 1;
-    boxes.push(b);
-  }
-  // unisco i punti vicini che si somigliano, ma solo se anche le due zone intere si somigliano (così il muro non "cola" sul pavimento)
-  const par = new Int32Array(N), cnt = new Float32Array(N), s = [new Float32Array(N), new Float32Array(N), new Float32Array(N)];
-  for (let i = 0; i < N; i++) { par[i] = i; cnt[i] = 1; s[0][i] = f[0][i]; s[1][i] = f[1][i]; s[2][i] = f[2][i]; }
-  const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
-  const join = (i, j) => {
-    if (hand[i] || hand[j] || Math.abs(f[0][i] - f[0][j]) + Math.abs(f[1][i] - f[1][j]) + Math.abs(f[2][i] - f[2][j]) > 7) return;
-    let a = find(i), b = find(j); if (a === b) return;
-    if (Math.abs(s[0][a] / cnt[a] - s[0][b] / cnt[b]) + Math.abs(s[1][a] / cnt[a] - s[1][b] / cnt[b]) + Math.abs(s[2][a] / cnt[a] - s[2][b] / cnt[b]) > 22) return;
-    if (cnt[a] < cnt[b]) [a, b] = [b, a];
-    par[b] = a; cnt[a] += cnt[b]; for (const c of s) c[a] += c[b];
-  };
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x < W - 1) join(i, i + 1); if (y < H - 1) join(i, i + W); }
-  // un muro con luce sfumata si spezza in fasce: riunisco le parti vicine se lungo il confine non c'è un vero stacco
-  const pairs = new Map(), edge = (i, j) => { if (hand[i] || hand[j]) return; let a = find(i), b = find(j); if (a === b || cnt[a] < N * .004 || cnt[b] < N * .004) return;
-    if (a > b) [a, b] = [b, a]; const k = a * N + b, q = pairs.get(k) || [0, 0, a, b]; q[0] += Math.abs(f[0][i] - f[0][j]) + Math.abs(f[1][i] - f[1][j]) + Math.abs(f[2][i] - f[2][j]); q[1]++; pairs.set(k, q); };
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x < W - 6) edge(i, i + 6); if (y < H - 6) edge(i, i + 6 * W); }
-  for (const [t, n, i, j] of [...pairs.values()].sort((p, q) => p[0] / p[1] - q[0] / q[1])) {
-    const a = find(i), b = find(j); if (a === b || n < 12 || t / n > 11) continue;
-    const df = c => Math.abs(s[c][a] / cnt[a] - s[c][b] / cnt[b]); if (df(0) > 40 || df(1) + df(2) > 16) continue;
-    par[b] = a; cnt[a] += cnt[b]; for (const c of s) c[a] += c[b];
-  }
-  // tengo solo le parti abbastanza grandi (al massimo 10), dalla più grande
-  const root = new Int32Array(N), sizes = new Map();
-  for (let i = 0; i < N; i++) { if (hand[i]) { root[i] = -1; continue; } const r = find(i); root[i] = r; sizes.set(r, (sizes.get(r) || 0) + 1); }
-  const keep = [...sizes].filter(([, n]) => n >= N * .02).sort((a, b) => b[1] - a[1]).slice(0, PART_RGB.length), id = new Map(keep.map(([r], k) => [r, k]));
-  let lab = new Int8Array(N).fill(-1);
-  for (let i = 0; i < N; i++) if (root[i] >= 0 && id.has(root[i])) lab[i] = id.get(root[i]);
-  for (let pass = 0; pass < 3; pass++) {   // i bordi sfocati e le macchioline vanno alla parte accanto
-    const nl = lab.slice();
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (lab[i] >= 0 || hand[i]) continue;
-      const n = x > 0 && lab[i - 1] >= 0 ? lab[i - 1] : x < W - 1 && lab[i + 1] >= 0 ? lab[i + 1] : y > 0 && lab[i - W] >= 0 ? lab[i - W] : y < H - 1 && lab[i + W] >= 0 ? lab[i + W] : -1;
-      if (n >= 0) nl[i] = n; }
-    lab = nl;
-  }
-  for (const [x0, y0, x1, y1] of boxes) {   // dietro la mano c'è quasi sempre la parte che la circonda
-    const c = new Map(); let tot = 0;
-    const look = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H) return; tot++; const l = lab[y * W + x]; if (l >= 0) c.set(l, (c.get(l) || 0) + 1); };
-    for (let x = x0; x < x1; x++) { look(x, y0 - 1); look(x, y1); }
-    for (let y = y0; y < y1; y++) { look(x0 - 1, y); look(x1, y); }
-    let best = -1, bn = 0; for (const [l, n] of c) if (n > bn) { best = l; bn = n; }
-    if (best >= 0 && bn >= tot * .6) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (lab[y * W + x] < 0) lab[y * W + x] = best;
-  }
-  WS.lab = lab; WS.rc = {}; classifyParts(lab, W, H);
-  // il muro proposto in verde chiaro, le altre parti solo con un bordo bianco
-  const ox = WS.ov.getContext('2d'), im = ox.createImageData(W, H), o = im.data;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = lab[i]; if (l < 0) continue;
-    const line = (x < W - 1 && lab[i + 1] !== l) || (y < H - 1 && lab[i + W] !== l), wall = l === WS.kind.wall;
-    o[i * 4] = wall && !line ? 198 : 255; o[i * 4 + 1] = 255; o[i * 4 + 2] = wall && !line ? 0 : 255; o[i * 4 + 3] = line ? 150 : wall ? 50 : 0; }
-  ox.putImageData(im, 0, 0);
-}
-function classifyParts(lab, W, H) {   // muro, pavimento o soffitto: lo dice l'inclinazione del telefono (sotto l'orizzonte c'è il pavimento)
-  const f = camFit(), ppd = eye.width / FOV, c = Math.cos(roll), sn = Math.sin(roll), st = PART_RGB.map(() => ({n: 0, lo: 0, hi: 0, x: 0, y: 0}));
-  for (let gy = 0; gy < H; gy++) for (let gx = 0; gx < W; gx++) { const l = lab[gy * W + gx]; if (l < 0) continue;
-    let x = f.x + (gx + .5) / W * f.w; if (G.mirror) x = f.ew - x; const y = f.y + (gy + .5) / H * f.h;
-    const dx = x - f.ew / 2, dy = y - f.eh / 2, e = pitch - (-dx * sn + dy * c) / ppd, o = st[l];   // e: gradi sopra l'orizzonte
-    o.n++; if (e < -8) o.lo++; if (e > 30) o.hi++; o.x += x; o.y += y; }
-  const N = W * H, k = {}, big = (a, b) => a < 0 || st[b].n > st[a].n;
-  let floor = -1, ceil = -1, wall = -1;
-  st.forEach((o, l) => { if (o.n < N * .03) return;
-    if (o.lo > o.n * .75) { if (big(floor, l)) floor = l; }
-    else if (o.hi > o.n * .75) { if (big(ceil, l)) ceil = l; }
-    else if (big(wall, l)) wall = l; });
-  if (wall >= 0) k.wall = wall; if (floor >= 0) k.floor = floor; if (ceil >= 0) k.ceil = ceil;
-  WS.kind = k; WS.at = st.map(o => o.n ? {x: o.x / o.n, y: o.y / o.n} : null);
-}
-function morph(m, W, H, grow) {   // grow: allarga di un punto; altrimenti restringe (i bordi dell'immagine non contano)
-  const o = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = grow ? 0 : 1;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy;
-      if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const q = m[yy * W + xx]; if (grow && q) v = 1; else if (!grow && !q) v = 0; }
-    o[y * W + x] = v; }
-  return o;
-}
-function regionCanvas(l, grow = false) {   // una parte come maschera, con i buchetti (prese, crepe) riempiti; grow: un punto in più sul bordo (niente fessure tra due parti scelte)
-  const key = l + (grow ? '+' : ''); if (WS.rc[key]) return WS.rc[key];
-  const W = WS.w, H = WS.h, m = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) m[i] = WS.lab[i] === l ? 1 : 0;
-  let cl = morph(morph(m, W, H, true), W, H, false); if (grow) cl = morph(cl, W, H, true);
-  const c = mkCanvas(W, H), x = c.getContext('2d'), im = x.createImageData(W, H);
-  for (let i = 0; i < W * H; i++) if (cl[i]) { im.data[i * 4] = 198; im.data[i * 4 + 1] = 255; im.data[i * 4 + 2] = 0; im.data[i * 4 + 3] = 255; }
-  x.putImageData(im, 0, 0); return WS.rc[key] = c;
-}
-function partAt(p) {   // la parte del muro sotto un punto dello schermo (-1 se nessuna)
-  if (!WS.lab || !video.videoWidth) return -1;
-  const f = camFit(), x = Math.floor(((G.mirror ? f.ew - p.x : p.x) - f.x) / f.w * WS.w), y = Math.floor((p.y - f.y) / f.h * WS.h);
-  if (x < 0 || y < 0 || x >= WS.w || y >= WS.h) return -1;
-  for (let k = 0; k <= 14; k++) for (let a = 0; a < (k ? 12 : 1); a++) {   // sotto la mano o su una macchia: vale la parte più vicina
-    const xx = Math.round(x + k * Math.cos(a * .5236)), yy = Math.round(y + k * Math.sin(a * .5236));
-    if (xx >= 0 && yy >= 0 && xx < WS.w && yy < WS.h && WS.lab[yy * WS.w + xx] >= 0) return WS.lab[yy * WS.w + xx]; }
-  return -1;
-}
-function stampZone(l, add) {   // porta la parte dalla fotocamera al mondo, nella posizione che ha adesso davanti a te
-  const scr = mkCanvas(eye.width, eye.height), v = viewBox();
-  drawCam(scr.getContext('2d'), regionCanvas(l, add));   // togliendo una parte non intacco il bordo di quelle vicine
-  zg.save(); zg.globalCompositeOperation = add ? 'source-over' : 'destination-out';
-  for (const o of [0, -v.W, v.W]) {
-    zg.save(); zg.translate(v.sx + o, v.sy); zg.scale(v.sw / v.bw, v.sh / v.bh); zg.translate(v.bw / 2, v.bh / 2); zg.rotate(-roll); zg.translate(-v.dw / 2, -v.dh / 2);
-    zg.drawImage(scr, 0, 0); zg.restore();
-  }
-  zg.restore(); zoneChanged();
-}
-function zoneChanged() {
-  const w = zoneLine.width, h = zoneLine.height, t = zoneTmp.getContext('2d'), sh = [[3, 0], [-3, 0], [0, 3], [0, -3]];
-  t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, w, h); t.drawImage(zone, 0, 0, w, h);   // zona ristretta di 3 punti…
-  t.globalCompositeOperation = 'destination-in'; for (const [dx, dy] of sh) t.drawImage(zone, dx, dy, w, h);
-  zl.globalCompositeOperation = 'source-over'; zl.clearRect(0, 0, w, h); zl.drawImage(zone, 0, 0, w, h);   // …tolta dalla zona intera: resta il bordo
-  zl.globalCompositeOperation = 'destination-out'; zl.drawImage(zoneTmp, 0, 0);
-  zl.globalCompositeOperation = 'source-in'; zl.fillStyle = '#c6ff00'; zl.fillRect(0, 0, w, h); zl.globalCompositeOperation = 'source-over';
-  const s = mkCanvas(180, 75), sx = s.getContext('2d', {willReadFrequently: true}); sx.drawImage(zone, 0, 0, 180, 75);
-  const px = sx.getImageData(0, 0, 180, 75).data; zoneHas = false; for (let i = 3; i < px.length; i += 4) if (px[i] > 20) { zoneHas = true; break; }
-  if (!zoneHas) zoneOn = false;
-}
-function toggleAt(p) {
-  const l = partAt(p); if (l < 0) { say('Qui non trovo una parte del muro'); return; }
-  const w = screenToWorld(p.x, p.y), y = Math.max(0, Math.min(world.height - 1, Math.floor(w.y)));
-  const inside = zg.getImageData(Math.floor(w.x), y, 1, 1).data[3] > 128;
-  stampZone(l, !inside); say(inside ? 'Parte tolta' : 'Parte aggiunta'); buzz();
-}
-function findWall() {   // il muro è la parte più grande all'altezza degli occhi; se non c'è, la più grande al centro
-  if (!WS.lab) { say('Non trovo il muro: inquadralo meglio'); return; }
-  if (WS.kind.wall != null) { stampZone(WS.kind.wall, true); say('Muro trovato'); buzz(); return; }
-  const W = WS.w, H = WS.h, c = new Map();
-  for (let y = Math.floor(H * .2); y < H * .8; y++) for (let x = Math.floor(W * .2); x < W * .8; x++) { const l = WS.lab[y * W + x]; if (l >= 0) c.set(l, (c.get(l) || 0) + 1); }
-  let best = -1, bn = 0; for (const [l, n] of c) if (n > bn) { best = l; bn = n; }
-  if (best < 0 || bn < W * H * .1) { say('Non trovo il muro: inquadralo meglio'); return; }
-  stampZone(best, true); say('Muro trovato'); buzz();
-}
-function findFloor() {
-  if (!WS.lab || WS.kind.floor == null) { say('Non trovo il pavimento: inquadralo meglio'); return; }
-  stampZone(WS.kind.floor, true); say('Pavimento trovato'); buzz();
-}
-function clearZone() { zg.clearRect(0, 0, zone.width, zone.height); zoneChanged(); say('Parti tolte'); }
-function startWall() {
-  if (!video.videoWidth) return;
-  phase = 'wall'; WS.t = 0; WS.lab = null; sheet = null; cards[0].open = cards[1].open = false;
-  for (const h of hands) { h.drag = null; noDwell(h); }
-}
-function autoWall() { if (backCam && !tut && !zoneHas && !wallAuto) { wallAuto = true; startWall(); } }
-function endWall() { phase = 'paint'; zoneOn = zoneHas; say(tut ? 'Ora prova a spruzzare' : zoneOn ? 'Stencil attivo' : 'Nessuna parte scelta: dipingi ovunque'); }
-function wallItems() {   // nel visore i tasti sono grandi, su due righe
-  const ew = eye.width, eh = eye.height, cols = vr ? 2 : 4, bw = vr ? ew * .36 : Math.min(ew * .14, eh * .25), bh = bw * (vr ? .28 : .36), gap = bw * (vr ? .05 : .08), x0 = (ew - (bw * cols + gap * (cols - 1))) / 2, y = eh * (vr ? .08 : .03);
-  return [['Trova muro', 'davanti a te', findWall], ['Trova pavimento', 'sotto di te', findFloor], ['Togli tutto', 'nessuna parte', clearZone], ['Fatto', 'torna a dipingere', endWall]]
-    .map(([label, sub, act], j) => ({kind: 'btn', key: 'wall' + j, label, sub, on: j === 3, x: x0 + (j % cols) * (bw + gap), y: y + Math.floor(j / cols) * (bh + gap), w: bw, h: bh, act}));
-}
-function wallFrame(now) {   // schermata "Parti del muro": la fotocamera con le parti colorate, si scelgono col pizzico
-  if (now - WS.t > 220) { WS.t = now; segmentWall(); }
-  const ew = eye.width, eh = eye.height, items = wallItems();
-  drawVideo(g); drawWorld(g);
-  g.globalAlpha = .35; drawWorld(g, zone); g.globalAlpha = 1;   // parti già scelte, in verde
-  if (WS.lab) drawCam(g, WS.ov);
-  const pts = hands.filter(h => h.cursor).map(h => h.cursor); if (vr) pts.push({x: ew / 2, y: eh / 2});
-  for (const p of pts) { const l = partAt(p); if (l >= 0) { g.globalAlpha = .3; drawCam(g, regionCanvas(l)); g.globalAlpha = 1; } }
-  hands.forEach(h => {
-    const c = h.cursor; if (!c) { noDwell(h); h.prevPinch = false; return; }
-    const start = h.pinching && !h.prevPinch; h.prevPinch = h.pinching;
-    const it = hit(items, c);
-    if (it) { if (!h.fist) dwellOn(h, it.key, dwMs(), it.act); else noDwell(h); return; }
-    noDwell(h); if (start) toggleAt(c);
-  });
-  if (WS.lab) {   // nome sulle parti riconosciute
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(eh * .028, FB);
-    for (const [kk, name] of [['wall', 'MURO'], ['floor', 'PAVIMENTO'], ['ceil', 'SOFFITTO']]) {
-      const l = WS.kind[kk], p = l != null && WS.at[l]; if (!p) continue;
-      const t = tr(name), tw = g.measureText(t).width + eh * .04, x = Math.max(tw / 2, Math.min(ew - tw / 2, p.x)), y = Math.max(eh * (vr ? .4 : .2), Math.min(eh * .75, p.y));
-      rr(g, x - tw / 2, y - eh * .025, tw, eh * .05, eh * .025); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill();
-      g.fillStyle = kk === 'wall' ? '#c6ff00' : '#fff'; g.fillText(t, x, y + eh * .002);
-    }
-  }
-  const b = items[0], last = items[items.length - 1];
-  rr(g, b.x - eh * .015, b.y - eh * .015, last.x + last.w - b.x + eh * .03, last.y + last.h - b.y + eh * .03, eh * .03); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill();
-  for (const it of items) drawItem(it, dwellProg(it.key, dwMs()));
-  if (vr) { g.strokeStyle = '#fff'; g.lineWidth = eh * .005; const k = eh * .025;   // mirino per il tasto del visore
-    g.beginPath(); g.moveTo(ew / 2 - k, eh / 2); g.lineTo(ew / 2 + k, eh / 2); g.moveTo(ew / 2, eh / 2 - k); g.lineTo(ew / 2, eh / 2 + k); g.stroke(); }
-  hands.forEach(h => { if (!h.cursor) return; g.beginPath(); g.arc(h.cursor.x, h.cursor.y, eh * .025, 0, 7); g.lineWidth = eh * .006; g.strokeStyle = h.ring; g.stroke();
-    if (h.pinching) { g.globalAlpha = .5; g.fillStyle = '#c6ff00'; g.fill(); g.globalAlpha = 1; } });
-  const lines = [landmarker ? 'Pizzica una parte del muro per sceglierla o toglierla' : 'Tocca una parte del muro per sceglierla o toglierla',
-    vr ? 'Tasto del visore: sceglie la parte al centro (il mirino)' : 'Lo spray resterà solo dentro le parti scelte'];
-  const bw = Math.min(ew * .8, eh * 1.1), by = eh * (vr ? .8 : .86);
-  rr(g, (ew - bw) / 2, by, bw, eh * .11, eh * .025); g.fillStyle = 'rgba(11,11,15,.78)'; g.fill();
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#c6ff00'; g.font = font(eh * .028, FB); g.fillText(tr(lines[0]), ew / 2, by + eh * .037, bw * .94);
-  g.fillStyle = '#fff'; g.font = font(eh * .022, FS, 500); g.fillText(tr(lines[1]), ew / 2, by + eh * .077, bw * .94);
-  drawToast(now);
-}
-function applyZone() {   // dopo ogni fotogramma: fuori dallo stencil torna com'era prima del tratto
-  if (!mrect) return; const [x0, y0, x1, y1] = mrect; mrect = null; if (!zoneOn || tut) return;   // nel tutorial si spruzza ovunque: lo stencil parte alla fine
-  const w = x1 - x0, h = y1 - y0, A = applyZone.a || (applyZone.a = mkCanvas(1, 1)), B = applyZone.b || (applyZone.b = mkCanvas(1, 1));
-  for (const c of [A, B]) if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
-  const a = A.getContext('2d'), b = B.getContext('2d');
-  a.globalCompositeOperation = b.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, w, h); b.clearRect(0, 0, w, h);
-  a.drawImage(world, x0, y0, w, h, 0, 0, w, h); a.globalCompositeOperation = 'destination-in'; a.drawImage(zone, x0, y0, w, h, 0, 0, w, h);
-  b.drawImage(base, x0, y0, w, h, 0, 0, w, h); b.globalCompositeOperation = 'destination-out'; b.drawImage(zone, x0, y0, w, h, 0, 0, w, h);
-  wg.clearRect(x0, y0, w, h); wg.drawImage(B, 0, 0, w, h, x0, y0, w, h); wg.drawImage(A, 0, 0, w, h, x0, y0, w, h);
+/* ---------- la vernice entra nel muro: prende di nascosto luce, ombre e trama di quello che c'è sotto ---------- */
+const paintCv = document.createElement('canvas'), pcx = paintCv.getContext('2d');
+function drawPaint(gc) {
+  if (!video.videoWidth) { drawWorld(gc); return; }
+  const ew = eye.width, eh = eye.height;
+  const q = Math.min(1, 600 / eh), w = Math.round(ew * q), h = Math.round(eh * q);   // un po' più piccolo dello schermo: più fluido, e il muro dipinto non ha più dettaglio di così
+  if (paintCv.width !== w || paintCv.height !== h) { paintCv.width = w; paintCv.height = h; }
+  pcx.setTransform(q, 0, 0, q, 0, 0);
+  pcx.globalCompositeOperation = 'source-over'; pcx.clearRect(0, 0, ew, eh); drawWorld(pcx);
+  pcx.globalCompositeOperation = 'multiply'; pcx.globalAlpha = .5; drawCam(pcx, camFrame()); pcx.globalAlpha = 1;
+  pcx.globalCompositeOperation = 'destination-in'; drawWorld(pcx);   // solo dove c'è vernice
+  gc.globalAlpha = .94; gc.drawImage(paintCv, 0, 0, ew, eh); gc.globalAlpha = 1;
 }
 
 /* ---------- bombolette, gomma, tecniche ---------- */
@@ -894,7 +684,6 @@ function markDirty(x0, y0, x1, y1) {
   x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(world.width, Math.ceil(x1)); y1 = Math.min(world.height, Math.ceil(y1));
   if (x1 <= x0 || y1 <= y0) return;
   dirty = dirty ? [Math.min(dirty[0], x0), Math.min(dirty[1], y0), Math.max(dirty[2], x1), Math.max(dirty[3], y1)] : [x0, y0, x1, y1];
-  if (clipNow) mrect = mrect ? [Math.min(mrect[0], x0), Math.min(mrect[1], y0), Math.max(mrect[2], x1), Math.max(mrect[3], y1)] : [x0, y0, x1, y1];   // vernice: va tagliata dallo stencil
 }
 function syncBase() {   // copia nella base quello che è cambiato fuori da un tratto (es. colature)
   if (!dirty) return; const [x0, y0, x1, y1] = dirty;
@@ -982,7 +771,7 @@ function erase(S, p, prev) {
   drips = drips.filter(d => Math.hypot(d.x - p.x, d.y + d.len - p.y) > R);
 }
 function glint(p, R) {   // stellina di luce
-  const s = Math.max(R * 1.4, 1.6 * DEG);
+  const s = Math.max(R * 1.4, 1.1 * DEG);
   for (const o of seams(p.x, s)) {
     const x = p.x + o, y = p.y; markDirty(x - s - 2, y - s - 2, x + s + 2, y + s + 2);
     const gr = wg.createRadialGradient(x, y, 0, x, y, s * .5); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -998,7 +787,7 @@ function spray(px, py, src, fist, first) {
   const S = src.S, p = screenToWorld(px, py), cap = CAPS[S.cap], m = distMult(src), k = PRESS[S.press];
   const mode = fist || S.eraser ? 'e' : S.glint ? 'g' : 's';
   if (src.lastMode !== mode) src.lastW = null;
-  src.lastMode = mode; clipNow = mode !== 'e';   // la gomma cancella anche fuori dallo stencil
+  src.lastMode = mode;
   if (mode === 'e') { erase(S, p, src.lastW); src.lastW = p; return; }
   if (mode === 'g') { if (first) glint(p, cap.r * DEG); src.lastW = p; return; }
   const prevW = src.lastW;
@@ -1024,7 +813,7 @@ function spray(px, py, src, fist, first) {
       if (cap.flat) { const u = (Math.random() - .5) * 2 * R, v = (Math.random() - .5) * R * .22; dx = u * Math.cos(ang) - v * Math.sin(ang); dy = u * Math.sin(ang) + v * Math.cos(ang); }
       else { const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()) * (Math.random() < .8 - soft * .3 ? .6 : 1); dx = Math.cos(a) * d; dy = Math.sin(a) * d; }
       wg.globalAlpha = Math.min(1, (S.dust ? .06 : (.15 + Math.random() * .25) * (1 - soft * .35)) * k);
-      const s = .8 + Math.random() * 2;
+      const s = .6 + Math.random() * 1.3;
       for (const o of offs) wg.fillRect(q.x + dx + o, q.y + dy, s, s);
     }
     if (!S.dust) {
@@ -1046,7 +835,6 @@ function spray(px, py, src, fist, first) {
   }
 }
 function growDrips() {
-  clipNow = true;
   for (const d of drips) { const w = d.w * (1 - .6 * d.len / d.max);
     wg.fillStyle = d.c; wg.globalAlpha = .55; wg.beginPath(); wg.arc(d.x, d.y + d.len, w / 2, 0, 7); wg.fill(); markDirty(d.x - w, d.y + d.len - w, d.x + w, d.y + d.len + w); d.len += .35; }
   wg.globalAlpha = 1; drips = drips.filter(d => d.len < d.max);
@@ -1126,8 +914,6 @@ function toolDefs(i) {
     {label: 'Misura gomma', sub: S.esize || 'Media', fn: () => { const k = Object.keys(ERASER); S.esize = k[(k.indexOf(S.esize || 'Media') + 1) % k.length]; say(`${who}: ${tr('Misura gomma')} ${tr(S.esize)}`); }},
     ...Object.keys(PRESS).map(k => ({label: k, sub: 'pressione', on: S.press === k, fn: () => { S.press = k; say(`${who}: ${tr('pressione')} ${tr(k)}`); }})),
     {label: 'Colature', sub: S.drips ? 'attive' : 'spente', on: S.drips, fn: () => { S.drips = !S.drips; say(`${who}: ${tr('Colature')} ${tr(S.drips ? 'attive' : 'spente')}`); }},
-    {label: 'Muro', sub: 'scegli le parti', fn: startWall},
-    {label: 'Stencil', sub: zoneOn ? 'attivo' : zoneHas ? 'spento' : 'nessuna parte', on: zoneOn, fn: () => { if (!zoneHas) { startWall(); return; } zoneOn = !zoneOn; say(zoneOn ? 'Stencil attivo' : 'Stencil spento'); }},
     {label: 'Annulla', sub: undo.length + ' ' + tr('passi'), fn: doUndo},
     {label: 'Foto', sub: 'salva', fn: photo},
     {label: rec ? 'Stop' : 'Registra', sub: rec ? 'salva il video' : 'video', on: !!rec, fn: toggleRec},
@@ -1753,6 +1539,8 @@ function trackHand(now) {
       const nx = h.cursor.x + (det.raw.x - h.cursor.x) * k, ny = h.cursor.y + (det.raw.y - h.cursor.y) * k;
       h.vel = {x: (nx - h.cursor.x) * .7, y: (ny - h.cursor.y) * .7}; h.cursor = {x: nx, y: ny}; }
     h.lastSeen = now;
+    const ux = (det.raw.x - det.pts[0].x) / det.ref, uy = (det.raw.y - det.pts[0].y) / det.ref, ul = Math.max(1, Math.hypot(ux, uy) / 1.3);
+    h.dir = h.dir ? {x: h.dir.x + (ux / ul - h.dir.x) * .25, y: h.dir.y + (uy / ul - h.dir.y) * .25} : {x: ux / ul, y: uy / ul};
   }
   hands.forEach((h, i) => { if (!used.has(i) && now - h.lastSeen > 180) { h.cursor = null; h.pinching = false; h.fist = false; h.scrollG = false; } });
 }
@@ -1768,13 +1556,13 @@ function calibrate(dets, now) {
   labelOf = need === 2 && s[0].label && s[1].label && s[0].label !== s[1].label ? [s[0].label, s[1].label] : null;
   hands.forEach((h, i) => { h.cursor = s[i] ? s[i].raw : null; h.vel = {x: 0, y: 0}; h.pinching = false; h.fist = false; h.ref = h.base = s[i] ? s[i].ref : 0; });
   if (calib.demo) { phase = 'click'; click = {open: false, done: 0, t: now}; return; }
-  phase = 'paint'; say('Mani riconosciute!'); autoWall();
+  phase = 'paint'; say('Mani riconosciute!');
 }
-/* ---------- prova del clic: una mano sola unisce indice e pollice, poi si sceglie il muro ---------- */
+/* ---------- prova del clic: una mano sola unisce indice e pollice, poi si dipinge ---------- */
 let click = {open: false, done: 0};
 function endClick() {
-  phase = 'paint'; if (backCam) { wallAuto = true; startWall(); }
-  for (const h of hands) h.prevPinch = true;   // il clic di prova non deve scegliere una parte o spruzzare
+  phase = 'paint';
+  for (const h of hands) h.prevPinch = true;   // il clic di prova non deve spruzzare
 }
 function clickFrame(now) {
   const ew = eye.width, eh = eye.height, n = hands.filter(h => h.cursor && h.pinching).length;
@@ -1849,12 +1637,8 @@ function eyePoint(e) {
 }
 cv.addEventListener('pointerdown', e => {
   if (!running) return;
-  if (phase === 'calib') { phase = 'paint'; say('Calibrazione saltata'); autoWall(); return; }
+  if (phase === 'calib') { phase = 'paint'; say('Calibrazione saltata'); return; }
   if (phase === 'click') { endClick(); return; }
-  if (phase === 'wall') {   // nel visore il tasto sceglie la parte al centro, senza visore si tocca la parte
-    if (vr) { toggleAt({x: eye.width / 2, y: eye.height / 2}); return; }
-    const p = eyePoint(e), it = hit(wallItems(), p); if (it) it.act(); else toggleAt(p); return;
-  }
   if (vr) { recenter(); return; }
   const p = eyePoint(e), ew = eye.width;
   if (inSheet(p)) { const it = hit(sheetItems(), p); if (it) it.act(); return; }
@@ -1893,12 +1677,12 @@ function loop(now) {   // un errore in un fotogramma non deve bloccare l'app
 }
 function frame(now) {
   T = now;
+  latchPose(now);
   updateFov();
   visualTrack();
   trackHand(now);
   if (phase === 'calib') { drawVideo(g); drawWorld(g); drawCalib(now); present(); return; }
   if (phase === 'click') { drawVideo(g); drawWorld(g); clickFrame(now); present(); return; }
-  if (phase === 'wall') { wallFrame(now); present(); return; }
   const ew = eye.width, eh = eye.height, tItems = topItems(), sprayAt = [], tutI = tutItems();
 
   hands.forEach((h, k) => {
@@ -1930,7 +1714,7 @@ function frame(now) {
     if (!h.pinching && onSide('L', c) && !cards[k].open) { dwellOn(h, 'openL', 350, () => openCard(k, 'L')); return; }
     if (!h.pinching && onSide('R', c) && !cards[k].open) { dwellOn(h, 'openR', 350, () => openCard(k, 'R')); return; }
     noDwell(h);
-    if (h.pinching) sprayAt.push([c, h, false, startPinch]); else h.lastW = null;
+    if (h.pinching) sprayAt.push([aim(h), h, false, startPinch]); else h.lastW = null;
   });
   if (touch) { sprayAt.push([touch, touchSrc, false, !!touch.first]); touch.first = false; } else touchSrc.lastW = null;
   if (sprayAt.length && !wasSpraying) saveUndo();
@@ -1943,12 +1727,10 @@ function frame(now) {
     else if (tut.step === 1 && sprayAt.some(s => s[2])) { if (++tut.n >= 40) tutNext(); }
   }
   growDrips();
-  clipNow = false; applyZone();
   sheetScroll += (sheetScrollT - sheetScroll) * .22;
   for (const cd of cards) cd.scroll = (cd.scroll || 0) + ((cd.scrollT || 0) - (cd.scroll || 0)) * .22;
 
-  drawVideo(g); drawWorld(g);
-  if (zoneOn && !tut) { g.globalAlpha = .55; drawWorld(g, zoneLine); g.globalAlpha = 1; }   // bordo dello stencil
+  drawVideo(g); drawPaint(g);
   drawHandsFront(g);   // fotocamera posteriore: la mano copre i colori, come davanti a un muro vero
   drawTop(); drawTabs(); drawTut();
   for (const i of [0, 1]) if (cards[i].open) drawCard(i);
@@ -1956,7 +1738,8 @@ function frame(now) {
 
   hands.forEach(h => {
     if (!h.cursor) { h.disp = null; return; }
-    h.disp = h.disp ? {x: h.disp.x + (h.cursor.x - h.disp.x) * .55, y: h.disp.y + (h.cursor.y - h.disp.y) * .55} : {...h.cursor};
+    const at = inTop(h.cursor) || inSheet(h.cursor) || cardAt(h.cursor) !== undefined ? h.cursor : aim(h);   // sui menu conta il dito, sul muro lo spruzzo
+    h.disp = h.disp ? {x: h.disp.x + (at.x - h.disp.x) * .55, y: h.disp.y + (at.y - h.disp.y) * .55} : {...at};
     const c = h.disp;
     const S = h.S, er = S.eraser || h.fist, r = er ? eraserDeg(S) * ew / FOV : Math.max(eh * .018, CAPS[S.cap].r * distMult(h) * ew / FOV * .5);
     if (er) g.setLineDash([eh * .012, eh * .01]);
@@ -1979,7 +1762,7 @@ function drawToast(now) {
   if (!toast.txt || tAge >= 1600) return false;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.globalAlpha = Math.min(1, (1600 - tAge) / 300); g.font = font(eh * .04, FB);
-  const tw = Math.min(g.measureText(toast.txt).width + eh * .07, ew * (vr ? .86 : .98)), ty = phase === 'wall' ? eh * (vr ? .33 : .2) : tut ? topLayout().y + topLayout().h + eh * (vr ? .02 : .08) : eh * (vr ? .82 : .86);
+  const tw = Math.min(g.measureText(toast.txt).width + eh * .07, ew * (vr ? .86 : .98)), ty = tut ? topLayout().y + topLayout().h + eh * (vr ? .02 : .08) : eh * (vr ? .82 : .86);
   rr(g, ew / 2 - tw / 2, ty, tw, eh * .075, eh * .0375); g.fillStyle = '#c6ff00'; g.fill();
   g.fillStyle = '#0b0b0f'; g.fillText(toast.txt, ew / 2, ty + eh * .04, tw - eh * .05); g.globalAlpha = 1;
   return true;

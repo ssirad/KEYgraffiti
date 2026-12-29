@@ -65,21 +65,12 @@ disconnects Spotify.
 
 If a song does not start, open the Spotify app on your phone for a moment and try again.
 
-## Painting on the real wall (stencil)
+## Painting on the real wall
 
-Open your card → **Tools** → **Wall**. The camera view splits the wall into parts (the wall it suggests is light green): plaster, bricks,
-door, window, floor and so on. Pinch a part to pick it, pinch it again to remove it (with the headset, the
-viewer's button picks the part under the crosshair in the middle; without it, tap the part). At the start, after the hands are
-recognized, the app asks for a click with one hand (pinch index and thumb); then, with the back camera, this
-screen opens by itself. The parts it recognizes are labeled **WALL**, **FLOOR** and **CEILING**:
-the phone's tilt tells them apart (what is below the horizon is the floor). **Find wall** and **Find floor** pick
-them in one go. When you press **Done**, the spray only
-lands inside the picked parts, like masking tape, and a green line shows their edge. **Stencil** in the
-Tools tab turns this on and off; the eraser works everywhere.
-
-The phone camera can't measure depth, so parts are found by their color. They work best on walls with even
-light, and the parts stay where they were as long as the view tracking stays aligned (use **Recenter** if
-it drifts).
+There is nothing to pick: after the hands are recognized, the app asks for a click with one hand (pinch index and
+thumb) and you can paint. The paint takes the light, shadows and texture of whatever is under it, so it looks like
+part of the wall, and it follows the camera image to stay in place. Walls with some detail hold it best; use
+**Recenter** if it drifts.
 
 With the back camera, your hand is drawn in front of the paint, as if the colors were really on the wall
 behind it. With the front camera (facing you) the paint stays on top, as before. Switch camera in **Settings → Other → Camera**

@@ -53,9 +53,8 @@ Il nome del pacchetto è `com.keygraffiti.app`: lo decide il file `.aab` al prim
 > unisci pollice e indice e spruzzi vernice sul muro che hai davanti, chiudi il pugno e cancelli.
 >
 > **Dipingi sul muro vero**
-> Inquadra un muro: l'app lo divide in parti (intonaco, mattoni, porta, finestra, pavimento). Scegli le parti che vuoi
-> e lo spray resta lì dentro, come con il nastro da carrozziere. La tua mano passa davanti alla vernice, come se i
-> colori fossero davvero sul muro.
+> Inquadra un muro e spruzza: la vernice prende la luce, le ombre e la trama di quello che c'è sotto e resta dove
+> l'hai messa. La tua mano passa davanti alla vernice, come se i colori fossero davvero sul muro.
 >
 > **Con il visore o senza**
 > Metti il telefono in un visore per smartphone e dipingi a mani libere, con lo schermo diviso. Oppure tieni il
@@ -88,9 +87,8 @@ Il nome del pacchetto è `com.keygraffiti.app`: lo decide il file `.aab` al prim
 > pinch your thumb and index finger to spray paint on the wall in front of you, close your fist to erase.
 >
 > **Paint on the real wall**
-> Point at a wall: the app splits it into parts (plaster, bricks, door, window, floor). Pick the parts you want and
-> the spray stays inside them, like masking tape. Your hand passes in front of the paint, as if the colors were
-> really on the wall.
+> Point at a wall and spray: the paint takes the light, shadows and texture of what is under it and stays where you
+> put it. Your hand passes in front of the paint, as if the colors were really on the wall.
 >
 > **With a headset or without**
 > Put your phone in a smartphone VR headset and paint hands-free with split screen. Or hold your phone and paint
@@ -128,7 +126,7 @@ Il nome del pacchetto è `com.keygraffiti.app`: lo decide il file `.aab` al prim
 
 Screenshot consigliati:
 1. Un pezzo finito su un muro vero, con la mano davanti alla vernice
-2. La schermata "Parti del muro" con le parti colorate
+2. Un tratto da vicino, con la trama del muro che si vede nella vernice
 3. La scheda della mano con colori e cerchio colori
 4. La modalità visore con lo schermo diviso
 5. Il tutorial
