@@ -292,7 +292,7 @@ const CAPS = {Ago: {r: .55, soft: .2, ex: true, desc: 'Ago: linea sottilissima p
   Soft: {r: 2.8, soft: 1, ex: true, desc: 'Soft: bordi morbidi per sfumare.'}, Fat: {r: 4.2, soft: .55},
   Calligrafia: {r: 2.6, soft: .3, flat: true, ex: true, desc: 'Calligrafia: getto piatto, linee a scalpello.'}};
 // visore: grandezza di ogni riquadro (rispetto a mezzo schermo) e distanza tra i centri (1 = centro di ogni metà; le lenti di solito sono più vicine)
-const VR_SIZE = {Piccolo: .58, Medio: .74, Grande: .86, Pieno: 1}, VR_GAP = {Vicinissimi: .7, Vicini: .76, Normale: .82, Larghi: .88, Lontani: .96};
+const VR_SIZE = {Piccolo: .66, Medio: .88, Grande: .96, Pieno: 1}, VR_GAP = {Vicinissimi: .7, Vicini: .76, Normale: .82, Larghi: .88, Lontani: .96};
 const PRESS = {Leggera: .45, Media: 1, Forte: 1.7};
 const DWELL = {Veloce: 480, Normale: 720, Lenta: 1080};
 const PINCH = {Bassa: [.24, .38], Media: [.3, .45], Alta: [.38, .52]};
@@ -491,9 +491,10 @@ async function start(isVR, withTutorial) {
         catch (e) { vision = await import(MP_CDN + 'vision_bundle.mjs'); mpBase = MP_CDN; }
       }
       const files = await vision.FilesetResolver.forVisionTasks(mpBase + 'wasm');
-      landmarker = await vision.HandLandmarker.createFromOptions(files, {
-        baseOptions: {modelAssetPath: mpBase === MP_LOCAL ? MP_LOCAL + 'hand_landmarker.task' : MP_MODEL, delegate: 'GPU'},
-        runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .5, minTrackingConfidence: .5});
+      mkLandmarker = delegate => vision.HandLandmarker.createFromOptions(files, {
+        baseOptions: {modelAssetPath: mpBase === MP_LOCAL ? MP_LOCAL + 'hand_landmarker.task' : MP_MODEL, delegate},
+        runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .4, minTrackingConfidence: .4});
+      try { landmarker = await mkLandmarker('GPU'); } catch (e) { landmarker = await mkLandmarker('CPU'); }
     } catch (e) { landmarker = null; say('Mani non disponibili: usa il dito o il mouse'); }
   }
   phase = landmarker ? 'calib' : 'paint'; calib = {since: 0, demo: true};   // demo: dopo le mani si prova il clic
@@ -566,10 +567,10 @@ function goHome() {
 }
 let vrX = 0, vrY = 0;   // nel visore: dove sta il riquadro dell'occhio sinistro (il destro è simmetrico)
 function resize() {
-  const dpr = Math.min(devicePixelRatio || 1, vr && (VR_SIZE[G.vrSize] || .74) < .8 ? 2.5 : 2);   // nel visore il riquadro è ingrandito dalle lenti: più nitidezza
+  const dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-  if (vr) { const half = cv.width / 2, gap = VR_GAP[G.vrGap] || .82, sz = Math.min(VR_SIZE[G.vrSize] || .74, gap);
-    eye.width = Math.floor(half * sz); eye.height = Math.floor(cv.height * Math.min(1, sz * 1.15));
+  if (vr) { const half = cv.width / 2, gap = VR_GAP[G.vrGap] || .82, sz = VR_SIZE[G.vrSize] || .88;   // largo quanto permette la distanza tra gli occhi, senza che i due riquadri si tocchino
+    eye.width = Math.floor(half * Math.min(sz, gap - .02)); eye.height = Math.floor(cv.height * Math.min(1, sz * .97));
     vrX = Math.round(half - gap * half / 2 - eye.width / 2); vrY = Math.round((cv.height - eye.height) / 2); }
   else { eye.width = cv.width; eye.height = cv.height; vrX = vrY = 0; }
   for (const c of cards) { c.x = null; c.y = null; }
@@ -604,42 +605,51 @@ function camFit() {   // come il video riempie lo schermo (ritagliato, senza ban
   const ew = eye.width, eh = eye.height, vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(ew / vw, eh / vh);
   return {ew, eh, x: (ew - vw * sc) / 2, y: (eh - vh * sc) / 2, w: vw * sc, h: vh * sc};
 }
+const camCv = document.createElement('canvas'), ccx = camCv.getContext('2d', {alpha: false}); let camT = -1, camOf = null;
+function camFrame() {   // il video si copia una volta sola per ogni immagine nuova: ridisegnarlo di continuo faceva arrivare lo spray in ritardo
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (camCv.width !== vw || camCv.height !== vh) { camCv.width = vw; camCv.height = vh; camT = -1; }
+  if (video.currentTime !== camT || camOf !== video.srcObject) { camT = video.currentTime; camOf = video.srcObject; ccx.drawImage(video, 0, 0, vw, vh); }
+  return camCv;
+}
 function drawCam(gc, src) {   // disegna sullo schermo un'immagine allineata alla fotocamera (il video o un livello calcolato dal video)
   const f = camFit(); gc.save(); if (G.mirror) { gc.translate(f.ew, 0); gc.scale(-1, 1); }
   gc.drawImage(src, f.x, f.y, f.w, f.h); gc.restore();
 }
 /* ---------- la mano davanti alla vernice: ritaglio la mano dal video e la ridisegno sopra il muro dipinto ---------- */
-const handCv = document.createElement('canvas'), hcx = handCv.getContext('2d');
+const handCv = document.createElement('canvas'), hcx = handCv.getContext('2d'), maskCv = document.createElement('canvas'), mcx = maskCv.getContext('2d');
 function drawHandsFront(gc) {
   if (!backCam || !video.videoWidth || !lastDets.length) return;
   const ew = eye.width, eh = eye.height;
-  if (handCv.width !== ew || handCv.height !== eh) { handCv.width = ew; handCv.height = eh; }
-  hcx.globalCompositeOperation = 'source-over'; hcx.clearRect(0, 0, ew, eh);
-  hcx.fillStyle = hcx.strokeStyle = '#fff'; hcx.lineCap = hcx.lineJoin = 'round';
+  // la sagoma si disegna piccola e poi si ingrandisce: il bordo viene morbido da solo (il filtro blur a ogni fotogramma ritardava lo spray)
+  const size = (c, x, px) => { const q = Math.min(1, px / eh), w = Math.round(ew * q), h = Math.round(eh * q); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } x.setTransform(q, 0, 0, q, 0, 0); x.clearRect(0, 0, ew, eh); };
+  hcx.globalCompositeOperation = 'source-over'; mcx.globalCompositeOperation = 'source-over'; size(maskCv, mcx, 120); size(handCv, hcx, 480);
+  mcx.fillStyle = mcx.strokeStyle = '#fff'; mcx.lineCap = mcx.lineJoin = 'round';
   for (const d of lastDets) {
     const P = d.pts, r = d.ref, D = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y);
-    hcx.filter = `blur(${Math.max(1, r * .04)}px)`;   // bordo morbido
-    const line = (ids, w) => { hcx.lineWidth = w; hcx.beginPath(); ids.forEach((k, j) => j ? hcx.lineTo(P[k].x, P[k].y) : hcx.moveTo(P[k].x, P[k].y)); hcx.stroke(); };
+    const line = (ids, w) => { mcx.lineWidth = w; mcx.beginPath(); ids.forEach((k, j) => j ? mcx.lineTo(P[k].x, P[k].y) : mcx.moveTo(P[k].x, P[k].y)); mcx.stroke(); };
     // palmo
-    hcx.beginPath(); [0, 1, 2, 5, 9, 13, 17].forEach((k, j) => j ? hcx.lineTo(P[k].x, P[k].y) : hcx.moveTo(P[k].x, P[k].y)); hcx.closePath(); hcx.fill();
-    hcx.lineWidth = r * .3; hcx.stroke();
+    mcx.beginPath(); [0, 1, 2, 5, 9, 13, 17].forEach((k, j) => j ? mcx.lineTo(P[k].x, P[k].y) : mcx.moveTo(P[k].x, P[k].y)); mcx.closePath(); mcx.fill();
+    mcx.lineWidth = r * .3; mcx.stroke();
     // dita (il pollice e l'indice un po' più larghi in fondo)
     line([1, 2, 3, 4], r * .3); line([5, 6, 7, 8], r * .26); line([9, 10, 11, 12], r * .26); line([13, 14, 15, 16], r * .24); line([17, 18, 19, 20], r * .21);
     // polso e avambraccio: dal polso verso il bordo dello schermo, nella direzione opposta alle dita
     const ux = P[0].x - P[9].x, uy = P[0].y - P[9].y, ul = Math.hypot(ux, uy) || 1, dx = ux / ul, dy = uy / ul;
     const half = Math.max(D(5, 17) * .55, r * .4), nx = -dy, ny = dx, L = Math.hypot(ew, eh);
-    hcx.beginPath();
-    hcx.moveTo(P[0].x + nx * half, P[0].y + ny * half); hcx.lineTo(P[0].x + dx * L + nx * half * 1.25, P[0].y + dy * L + ny * half * 1.25);
-    hcx.lineTo(P[0].x + dx * L - nx * half * 1.25, P[0].y + dy * L - ny * half * 1.25); hcx.lineTo(P[0].x - nx * half, P[0].y - ny * half);
-    hcx.closePath(); hcx.fill();
+    mcx.beginPath();
+    mcx.moveTo(P[0].x + nx * half, P[0].y + ny * half); mcx.lineTo(P[0].x + dx * L + nx * half * 1.25, P[0].y + dy * L + ny * half * 1.25);
+    mcx.lineTo(P[0].x + dx * L - nx * half * 1.25, P[0].y + dy * L - ny * half * 1.25); mcx.lineTo(P[0].x - nx * half, P[0].y - ny * half);
+    mcx.closePath(); mcx.fill();
   }
-  hcx.filter = 'none';
-  hcx.globalCompositeOperation = 'source-in'; drawCam(hcx, video); hcx.globalCompositeOperation = 'source-over';
-  gc.drawImage(handCv, 0, 0);
+  mcx.globalCompositeOperation = 'destination-out';   // mentre spruzzi la vernice si vede subito, anche tra le dita
+  for (const h of hands) if (h.cursor && h.pinching) { mcx.beginPath(); mcx.arc(h.cursor.x, h.cursor.y, Math.max(eh * .03, CAPS[h.S.cap].r * distMult(h) * ew / FOV * 1.3), 0, 7); mcx.fill(); }
+  hcx.drawImage(maskCv, 0, 0, ew, eh);
+  hcx.globalCompositeOperation = 'source-in'; drawCam(hcx, camFrame()); hcx.globalCompositeOperation = 'source-over';
+  gc.drawImage(handCv, 0, 0, ew, eh);
 }
 function drawVideo(gc) {
   if (!video.videoWidth) { gc.fillStyle = '#000'; gc.fillRect(0, 0, eye.width, eye.height); return; }
-  drawCam(gc, video);
+  drawCam(gc, camFrame());
 }
 
 /* ---------- muro vero: trova le parti del muro nella fotocamera e le usa come stencil ----------
@@ -1682,22 +1692,33 @@ function drawTop() {
 }
 
 /* ---------- riconoscimento delle mani ---------- */
+let mkLandmarker = null, detErr = 0;
+function detectHands(now) {   // se la scheda grafica dà errore più volte, passo al processore
+  try { const res = landmarker.detectForVideo(video, now); detErr = 0; return res; }
+  catch (e) {
+    if (++detErr === 5 && mkLandmarker) mkLandmarker('CPU').then(l => { landmarker = l; detErr = 0; }).catch(() => {});
+    return null;
+  }
+}
 function trackHand(now) {
   if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
-  const res = landmarker.detectForVideo(video, now);
+  const res = detectHands(now); if (!res) return;
   const ew = eye.width, eh = eye.height, vw = video.videoWidth, vh = video.videoHeight;
   const sc = Math.max(ew / vw, eh / vh), ox = (ew - vw * sc) / 2, oy = (eh - vh * sc) / 2;
   const dets = (res.landmarks || []).slice(0, 2).map((lm, n) => {
     const pts = lm.map(q => { const x = ox + q.x * vw * sc; return {x: G.mirror ? ew - x : x, y: oy + q.y * vh * sc}; });
     const th = pts[4], ix = pts[8], ref = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y) || 1;
     const dw = i => Math.hypot(pts[i].x - pts[0].x, pts[i].y - pts[0].y);
-    const curled = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, m]) => dw(t) < dw(m)).length;
+    // misure in 3D (metri): valgono anche con la mano puntata verso il muro, quando sullo schermo le dita sembrano corte
+    const wl = res.worldLandmarks?.[n], d3 = wl && ((i, j) => Math.hypot(wl[i].x - wl[j].x, wl[i].y - wl[j].y, wl[i].z - wl[j].z)), far = d3 ? i => d3(i, 0) : dw;
+    const curled = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, m]) => far(t) < far(m)).length;
+    const flat = Math.hypot(th.x - ix.x, th.y - ix.y) / ref, ratio = d3 ? Math.min(flat, d3(4, 8) / (d3(0, 9) || 1)) : flat;
     const kn = [5, 9, 13, 17].reduce((o, i) => ({x: o.x + pts[i].x / 4, y: o.y + pts[i].y / 4}), {x: 0, y: 0});
     const box = [Math.min(...lm.map(q => q.x)), Math.min(...lm.map(q => q.y)), Math.max(...lm.map(q => q.x)), Math.max(...lm.map(q => q.y))];
     const hd = res.handednesses?.[n]?.[0], pk = Math.hypot(th.x - pts[20].x, th.y - pts[20].y) / ref;
-    return {pts, curled, ref, pk, kn, box, raw: curled >= 3 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
-      ratio: Math.hypot(th.x - ix.x, th.y - ix.y) / ref, label: hd?.categoryName || null, score: hd?.score || 0};
+    return {pts, curled, ref, pk, kn, box, raw: curled >= 3 && ratio > .45 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
+      ratio, label: hd?.categoryName || null, score: hd?.score || 0};
   });
   if (!G.two) dets.splice(1);
   lastDets = dets;
@@ -1720,8 +1741,9 @@ function trackHand(now) {
   const used = new Set();
   for (const [i, det] of pairs) {
     const h = hands[i]; used.add(i);
-    h.fist = G.fist && (h.fist ? det.curled >= 3 : det.curled >= 4);
     const [pIn, pOut] = PINCH[G.pinch];
+    h.fistN = det.curled >= 4 && !(h.pinching && det.ratio < pOut) ? (h.fistN || 0) + 1 : 0;   // il pugno vale dopo qualche fotogramma e mai durante un pizzico
+    h.fist = G.fist && (h.fist ? det.curled >= 3 : h.fistN >= 3);
     h.pinching = !h.fist && (h.pinching ? det.ratio < pOut : det.ratio < pIn);
     const pkOn = !h.fist && !h.pinching && det.ratio > .6 && (h.scrollG ? det.pk < .45 : det.pk < .3);
     h.scrN = pkOn ? (h.scrN || 0) + 1 : 0; h.scrollG = h.scrN >= 3; h.kn = det.kn;
@@ -1732,17 +1754,20 @@ function trackHand(now) {
       h.vel = {x: (nx - h.cursor.x) * .7, y: (ny - h.cursor.y) * .7}; h.cursor = {x: nx, y: ny}; }
     h.lastSeen = now;
   }
-  hands.forEach((h, i) => { if (!used.has(i)) { h.cursor = null; h.pinching = false; h.fist = false; h.scrollG = false; } });
+  hands.forEach((h, i) => { if (!used.has(i) && now - h.lastSeen > 180) { h.cursor = null; h.pinching = false; h.fist = false; h.scrollG = false; } });
 }
 function calibrate(dets, now) {
-  const need = G.two ? 2 : 1;
-  if (dets.length < need) { calib.since = 0; return; }
+  let need = G.two ? 2 : 1;
+  if (dets.length) { calib.first ||= now; calib.any = now; } else if (now - (calib.any || 0) > 1000) calib.first = 0;
+  if (dets.length >= need) calib.seen = now;
+  else if (dets.length && now - calib.first > 5000) need = 1;   // si vede una mano sola: vado avanti lo stesso
+  if (dets.length < need) { if (now - (calib.seen || 0) > 400) calib.since = 0; return; }
   if (!calib.since) calib.since = now;
   if (now - calib.since < 1500) return;
   const s = [...dets].sort((a, b) => a.raw.x - b.raw.x);
   labelOf = need === 2 && s[0].label && s[1].label && s[0].label !== s[1].label ? [s[0].label, s[1].label] : null;
   hands.forEach((h, i) => { h.cursor = s[i] ? s[i].raw : null; h.vel = {x: 0, y: 0}; h.pinching = false; h.fist = false; h.ref = h.base = s[i] ? s[i].ref : 0; });
-  if (calib.demo) { phase = 'click'; click = {open: false, done: 0}; return; }
+  if (calib.demo) { phase = 'click'; click = {open: false, done: 0, t: now}; return; }
   phase = 'paint'; say('Mani riconosciute!'); autoWall();
 }
 /* ---------- prova del clic: una mano sola unisce indice e pollice, poi si sceglie il muro ---------- */
@@ -1756,7 +1781,7 @@ function clickFrame(now) {
   if (!click.done) {   // vale solo se prima le dita erano aperte e clicca una mano sola
     if (n === 0 && hands.some(h => h.cursor)) click.open = true;
     else if (n === 1 && click.open) { click.done = now; buzz(); }
-    else if (n === 2) click.open = false;
+    if (!click.done && now - click.t > 15000) { endClick(); return; }   // non resto bloccato qui
   } else if (now - click.done > 700) { endClick(); say('Bravo!'); return; }
   g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, ew, eh);
   for (const d of lastDets) d.pts.forEach((q, i) => { const tip = i === 4 || i === 8;   // le tue dita: indice e pollice in evidenza
@@ -1860,8 +1885,13 @@ addEventListener('pointerup', endPointer); addEventListener('pointercancel', end
 /* ================================================================
    CICLO PRINCIPALE
    ================================================================ */
-function loop(now) {
+let loopErr = '';
+function loop(now) {   // un errore in un fotogramma non deve bloccare l'app
   if (!running) return;
+  requestAnimationFrame(loop);
+  try { frame(now); } catch (e) { const m = String(e && e.stack || e); if (m !== loopErr) { loopErr = m; console.error(e); } }
+}
+function frame(now) {
   T = now;
   updateFov();
   visualTrack();
@@ -1958,7 +1988,6 @@ function present() {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
   if (!vr) ctx.drawImage(eye, 0, 0);
   else { ctx.drawImage(eye, vrX, vrY); ctx.drawImage(eye, cv.width - vrX - eye.width, vrY); }
-  requestAnimationFrame(loop);
 }
 </script>
 </body>
