@@ -68,8 +68,7 @@ If a song does not start, open the Spotify app on your phone for a moment and tr
 ## Painting on the real wall
 
 There is nothing to pick: after the hands are recognized, the app asks for a click with one hand (pinch index and
-thumb) and you can paint. The paint takes the light, shadows and texture of whatever is under it, so it looks like
-part of the wall, and it follows the camera image to stay in place. Walls with some detail hold it best; use
+thumb) and you can paint. The paint follows the camera image to stay in place on the wall. Walls with some detail hold it best; use
 **Recenter** if it drifts.
 
 With the back camera, your hand is drawn in front of the paint, as if the colors were really on the wall

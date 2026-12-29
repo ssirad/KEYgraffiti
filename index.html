@@ -614,20 +614,12 @@ function camFit() {   // come il video riempie lo schermo (ritagliato, senza ban
   const ew = eye.width, eh = eye.height, vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(ew / vw, eh / vh);
   return {ew, eh, x: (ew - vw * sc) / 2, y: (eh - vh * sc) / 2, w: vw * sc, h: vh * sc};
 }
-const camCv = document.createElement('canvas'), ccx = camCv.getContext('2d', {alpha: false}); let camT = -1, camOf = null;
-function camFrame() {   // il video si copia una volta sola per ogni immagine nuova: ridisegnarlo di continuo faceva arrivare lo spray in ritardo
-  const vw = video.videoWidth, vh = video.videoHeight;
-  if (camCv.width !== vw || camCv.height !== vh) { camCv.width = vw; camCv.height = vh; camT = -1; }
-  if (video.currentTime !== camT || camOf !== video.srcObject) { camT = video.currentTime; camOf = video.srcObject; ccx.drawImage(video, 0, 0, vw, vh); }
-  return camCv;
-}
 function drawCam(gc, src) {   // disegna sullo schermo un'immagine allineata alla fotocamera (il video o un livello calcolato dal video)
   const f = camFit(); gc.save(); if (G.mirror) { gc.translate(f.ew, 0); gc.scale(-1, 1); }
   gc.drawImage(src, f.x, f.y, f.w, f.h); gc.restore();
 }
 /* ---------- la mano davanti alla vernice: ritaglio la mano dal video e la ridisegno sopra il muro dipinto ---------- */
 const handCv = document.createElement('canvas'), hcx = handCv.getContext('2d'), maskCv = document.createElement('canvas'), mcx = maskCv.getContext('2d');
-const aim = h => h.fist || !h.dir ? h.cursor : {x: h.cursor.x + h.dir.x * h.ref * .35, y: h.cursor.y + h.dir.y * h.ref * .35};   // lo spruzzo arriva un po' oltre le dita, sul muro
 function drawHandsFront(gc) {
   if (!backCam || !video.videoWidth || !lastDets.length) return;
   const ew = eye.width, eh = eye.height;
@@ -652,28 +644,14 @@ function drawHandsFront(gc) {
     mcx.closePath(); mcx.fill();
   }
   mcx.globalCompositeOperation = 'destination-out';   // mentre spruzzi la vernice si vede subito, anche tra le dita
-  for (const h of hands) if (h.cursor && h.pinching) { mcx.beginPath(); mcx.arc(aim(h).x, aim(h).y, Math.max(eh * .03, CAPS[h.S.cap].r * distMult(h) * ew / FOV * 1.3), 0, 7); mcx.fill(); }
+  for (const h of hands) if (h.cursor && h.pinching) { mcx.beginPath(); mcx.arc(h.cursor.x, h.cursor.y, Math.max(eh * .03, CAPS[h.S.cap].r * distMult(h) * ew / FOV * 1.3), 0, 7); mcx.fill(); }
   hcx.drawImage(maskCv, 0, 0, ew, eh);
-  hcx.globalCompositeOperation = 'source-in'; drawCam(hcx, camFrame()); hcx.globalCompositeOperation = 'source-over';
+  hcx.globalCompositeOperation = 'source-in'; drawCam(hcx, video); hcx.globalCompositeOperation = 'source-over';
   gc.drawImage(handCv, 0, 0, ew, eh);
 }
 function drawVideo(gc) {
   if (!video.videoWidth) { gc.fillStyle = '#000'; gc.fillRect(0, 0, eye.width, eye.height); return; }
-  drawCam(gc, camFrame());
-}
-
-/* ---------- la vernice entra nel muro: prende di nascosto luce, ombre e trama di quello che c'è sotto ---------- */
-const paintCv = document.createElement('canvas'), pcx = paintCv.getContext('2d');
-function drawPaint(gc) {
-  if (!video.videoWidth) { drawWorld(gc); return; }
-  const ew = eye.width, eh = eye.height;
-  const q = Math.min(1, 600 / eh), w = Math.round(ew * q), h = Math.round(eh * q);   // un po' più piccolo dello schermo: più fluido, e il muro dipinto non ha più dettaglio di così
-  if (paintCv.width !== w || paintCv.height !== h) { paintCv.width = w; paintCv.height = h; }
-  pcx.setTransform(q, 0, 0, q, 0, 0);
-  pcx.globalCompositeOperation = 'source-over'; pcx.clearRect(0, 0, ew, eh); drawWorld(pcx);
-  pcx.globalCompositeOperation = 'multiply'; pcx.globalAlpha = .5; drawCam(pcx, camFrame()); pcx.globalAlpha = 1;
-  pcx.globalCompositeOperation = 'destination-in'; drawWorld(pcx);   // solo dove c'è vernice
-  gc.globalAlpha = .94; gc.drawImage(paintCv, 0, 0, ew, eh); gc.globalAlpha = 1;
+  drawCam(gc, video);
 }
 
 /* ---------- bombolette, gomma, tecniche ---------- */
@@ -759,7 +737,7 @@ function wheelImg(size) {
   x.putImageData(im, 0, 0); return wheelCache[size] = c;
 }
 const ERASER = {Piccola: .55, Media: 1, Grande: 1.8, Enorme: 3};
-const eraserDeg = S => Math.max(CAPS[S.cap].r * 1.3, 1.8) * (ERASER[S.esize] || 1);
+const eraserDeg = S => Math.max(CAPS[S.cap].r * 2.1, 1.8) * (ERASER[S.esize] || 1);
 const distMult = src => src.S.dist && src.ref && src.base ? Math.max(.45, Math.min(2.6, src.ref / src.base)) : 1;
 function erase(S, p, prev) {
   const R = eraserDeg(S) * DEG, near = prev && Math.abs(prev.x - p.x) < world.width / 2 && Math.hypot(prev.x - p.x, prev.y - p.y) < Math.max(R * 12, 40 * DEG);
@@ -812,14 +790,14 @@ function spray(px, py, src, fist, first) {
       let dx, dy;
       if (cap.flat) { const u = (Math.random() - .5) * 2 * R, v = (Math.random() - .5) * R * .22; dx = u * Math.cos(ang) - v * Math.sin(ang); dy = u * Math.sin(ang) + v * Math.cos(ang); }
       else { const a = Math.random() * 6.283, d = R * Math.sqrt(Math.random()) * (Math.random() < .8 - soft * .3 ? .6 : 1); dx = Math.cos(a) * d; dy = Math.sin(a) * d; }
-      wg.globalAlpha = Math.min(1, (S.dust ? .06 : (.15 + Math.random() * .25) * (1 - soft * .35)) * k);
+      wg.globalAlpha = Math.min(1, (S.dust ? .06 : (.4 + Math.random() * .4) * (1 - soft * .3)) * k);
       const s = .6 + Math.random() * 1.3;
       for (const o of offs) wg.fillRect(q.x + dx + o, q.y + dy, s, s);
     }
     if (!S.dust) {
-      wg.globalAlpha = Math.min(1, .45 * k * (1 - soft * .55) * Math.min(1, nk * 1.6));
+      wg.globalAlpha = Math.min(1, .85 * k * (1 - soft * .5) * Math.min(1, nk * 1.6));
       for (const o of offs) { wg.beginPath();
-        if (cap.flat) { wg.ellipse(q.x + o, q.y, R * .9, R * .12, ang, 0, 7); } else wg.arc(q.x + o, q.y, R * .28, 0, 7);
+        if (cap.flat) { wg.ellipse(q.x + o, q.y, R * .9, R * .12, ang, 0, 7); } else wg.arc(q.x + o, q.y, R * .5, 0, 7);
         wg.fill(); }
     }
     // effetti che vanno SOTTO la vernice già spruzzata
@@ -1496,15 +1474,12 @@ function trackHand(now) {
     const pts = lm.map(q => { const x = ox + q.x * vw * sc; return {x: G.mirror ? ew - x : x, y: oy + q.y * vh * sc}; });
     const th = pts[4], ix = pts[8], ref = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y) || 1;
     const dw = i => Math.hypot(pts[i].x - pts[0].x, pts[i].y - pts[0].y);
-    // misure in 3D (metri): valgono anche con la mano puntata verso il muro, quando sullo schermo le dita sembrano corte
-    const wl = res.worldLandmarks?.[n], d3 = wl && ((i, j) => Math.hypot(wl[i].x - wl[j].x, wl[i].y - wl[j].y, wl[i].z - wl[j].z)), far = d3 ? i => d3(i, 0) : dw;
-    const curled = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, m]) => far(t) < far(m)).length;
-    const flat = Math.hypot(th.x - ix.x, th.y - ix.y) / ref, ratio = d3 ? Math.min(flat, d3(4, 8) / (d3(0, 9) || 1)) : flat;
+    const curled = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([t, m]) => dw(t) < dw(m)).length;
     const kn = [5, 9, 13, 17].reduce((o, i) => ({x: o.x + pts[i].x / 4, y: o.y + pts[i].y / 4}), {x: 0, y: 0});
     const box = [Math.min(...lm.map(q => q.x)), Math.min(...lm.map(q => q.y)), Math.max(...lm.map(q => q.x)), Math.max(...lm.map(q => q.y))];
     const hd = res.handednesses?.[n]?.[0], pk = Math.hypot(th.x - pts[20].x, th.y - pts[20].y) / ref;
-    return {pts, curled, ref, pk, kn, box, raw: curled >= 3 && ratio > .45 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
-      ratio, label: hd?.categoryName || null, score: hd?.score || 0};
+    return {pts, curled, ref, pk, kn, box, raw: curled >= 3 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
+      ratio: Math.hypot(th.x - ix.x, th.y - ix.y) / ref, label: hd?.categoryName || null, score: hd?.score || 0};
   });
   if (!G.two) dets.splice(1);
   lastDets = dets;
@@ -1528,8 +1503,7 @@ function trackHand(now) {
   for (const [i, det] of pairs) {
     const h = hands[i]; used.add(i);
     const [pIn, pOut] = PINCH[G.pinch];
-    h.fistN = det.curled >= 4 && !(h.pinching && det.ratio < pOut) ? (h.fistN || 0) + 1 : 0;   // il pugno vale dopo qualche fotogramma e mai durante un pizzico
-    h.fist = G.fist && (h.fist ? det.curled >= 3 : h.fistN >= 3);
+    h.fist = G.fist && (h.fist ? det.curled >= 3 : det.curled >= 4);
     h.pinching = !h.fist && (h.pinching ? det.ratio < pOut : det.ratio < pIn);
     const pkOn = !h.fist && !h.pinching && det.ratio > .6 && (h.scrollG ? det.pk < .45 : det.pk < .3);
     h.scrN = pkOn ? (h.scrN || 0) + 1 : 0; h.scrollG = h.scrN >= 3; h.kn = det.kn;
@@ -1539,8 +1513,6 @@ function trackHand(now) {
       const nx = h.cursor.x + (det.raw.x - h.cursor.x) * k, ny = h.cursor.y + (det.raw.y - h.cursor.y) * k;
       h.vel = {x: (nx - h.cursor.x) * .7, y: (ny - h.cursor.y) * .7}; h.cursor = {x: nx, y: ny}; }
     h.lastSeen = now;
-    const ux = (det.raw.x - det.pts[0].x) / det.ref, uy = (det.raw.y - det.pts[0].y) / det.ref, ul = Math.max(1, Math.hypot(ux, uy) / 1.3);
-    h.dir = h.dir ? {x: h.dir.x + (ux / ul - h.dir.x) * .25, y: h.dir.y + (uy / ul - h.dir.y) * .25} : {x: ux / ul, y: uy / ul};
   }
   hands.forEach((h, i) => { if (!used.has(i) && now - h.lastSeen > 180) { h.cursor = null; h.pinching = false; h.fist = false; h.scrollG = false; } });
 }
@@ -1714,7 +1686,7 @@ function frame(now) {
     if (!h.pinching && onSide('L', c) && !cards[k].open) { dwellOn(h, 'openL', 350, () => openCard(k, 'L')); return; }
     if (!h.pinching && onSide('R', c) && !cards[k].open) { dwellOn(h, 'openR', 350, () => openCard(k, 'R')); return; }
     noDwell(h);
-    if (h.pinching) sprayAt.push([aim(h), h, false, startPinch]); else h.lastW = null;
+    if (h.pinching) sprayAt.push([c, h, false, startPinch]); else h.lastW = null;
   });
   if (touch) { sprayAt.push([touch, touchSrc, false, !!touch.first]); touch.first = false; } else touchSrc.lastW = null;
   if (sprayAt.length && !wasSpraying) saveUndo();
@@ -1730,7 +1702,7 @@ function frame(now) {
   sheetScroll += (sheetScrollT - sheetScroll) * .22;
   for (const cd of cards) cd.scroll = (cd.scroll || 0) + ((cd.scrollT || 0) - (cd.scroll || 0)) * .22;
 
-  drawVideo(g); drawPaint(g);
+  drawVideo(g); drawWorld(g);
   drawHandsFront(g);   // fotocamera posteriore: la mano copre i colori, come davanti a un muro vero
   drawTop(); drawTabs(); drawTut();
   for (const i of [0, 1]) if (cards[i].open) drawCard(i);
@@ -1738,8 +1710,7 @@ function frame(now) {
 
   hands.forEach(h => {
     if (!h.cursor) { h.disp = null; return; }
-    const at = inTop(h.cursor) || inSheet(h.cursor) || cardAt(h.cursor) !== undefined ? h.cursor : aim(h);   // sui menu conta il dito, sul muro lo spruzzo
-    h.disp = h.disp ? {x: h.disp.x + (at.x - h.disp.x) * .55, y: h.disp.y + (at.y - h.disp.y) * .55} : {...at};
+    h.disp = h.disp ? {x: h.disp.x + (h.cursor.x - h.disp.x) * .55, y: h.disp.y + (h.cursor.y - h.disp.y) * .55} : {...h.cursor};
     const c = h.disp;
     const S = h.S, er = S.eraser || h.fist, r = er ? eraserDeg(S) * ew / FOV : Math.max(eh * .018, CAPS[S.cap].r * distMult(h) * ew / FOV * .5);
     if (er) g.setLineDash([eh * .012, eh * .01]);
