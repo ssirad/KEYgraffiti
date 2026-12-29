@@ -69,8 +69,9 @@ If a song does not start, open the Spotify app on your phone for a moment and tr
 
 Open your card → **Tools** → **Wall**. The camera view splits the wall into colored parts: plaster, bricks,
 door, window, floor and so on. Pinch a part to pick it, pinch it again to remove it (with the headset, the
-viewer's button picks the part under the crosshair in the middle; without it, tap the part). The screen opens by itself once, after the hands are
-recognized, when you use the back camera. The parts it recognizes are labeled **WALL**, **FLOOR** and **CEILING**:
+viewer's button picks the part under the crosshair in the middle; without it, tap the part). At the start, after the hands are
+recognized, the app asks for a click with one hand (pinch index and thumb); then, with the back camera, this
+screen opens by itself. The parts it recognizes are labeled **WALL**, **FLOOR** and **CEILING**:
 the phone's tilt tells them apart (what is below the horizon is the floor). **Find wall** and **Find floor** pick
 them in one go. When you press **Done**, the spray only
 lands inside the picked parts, like masking tape, and a green line shows their edge. **Stencil** in the

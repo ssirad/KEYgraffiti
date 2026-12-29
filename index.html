@@ -200,6 +200,7 @@ const EN = {
   'Spruzzo leggero e largo per sfumature e ombreggiature.': 'Light, wide spray for blends and shading.',
   'Ago: linea sottilissima per i dettagli.': 'Needle: very thin line for details.', 'Soft: bordi morbidi per sfumare.': 'Soft: soft edges for blending.',
   'Calligrafia: getto piatto, linee a scalpello.': 'Calligraphy: flat jet, chisel lines.', 'Ago': 'Needle',
+  'Ora usa una mano sola': 'Now use just one hand', 'Unisci indice e pollice per cliccare': 'Pinch index and thumb to click',
   'Passo': 'Step', 'Salta tutorial': 'Skip tutorial', 'Bravo!': 'Nice!', 'Tutorial completato!': 'Tutorial complete!',
   'Unisci pollice e indice e spruzza sul muro': 'Pinch thumb and index and spray on the wall',
   'Chiudi il pugno e passa sopra la vernice per cancellare': 'Close your fist and move over the paint to erase',
@@ -495,7 +496,7 @@ async function start(isVR, withTutorial) {
         runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .5, minTrackingConfidence: .5});
     } catch (e) { landmarker = null; say('Mani non disponibili: usa il dito o il mouse'); }
   }
-  phase = landmarker ? 'calib' : 'paint'; calib = {since: 0};
+  phase = landmarker ? 'calib' : 'paint'; calib = {since: 0, demo: true};   // demo: dopo le mani si prova il clic
   tut = withTutorial ? {step: 0, n: 0, done: 0} : null;
   sheet = null; cards.forEach(c => { c.open = false; c.x = null; });
   show(null); resize();
@@ -1724,7 +1725,47 @@ function calibrate(dets, now) {
   const s = [...dets].sort((a, b) => a.raw.x - b.raw.x);
   labelOf = need === 2 && s[0].label && s[1].label && s[0].label !== s[1].label ? [s[0].label, s[1].label] : null;
   hands.forEach((h, i) => { h.cursor = s[i] ? s[i].raw : null; h.vel = {x: 0, y: 0}; h.pinching = false; h.fist = false; h.ref = h.base = s[i] ? s[i].ref : 0; });
+  if (calib.demo) { phase = 'click'; click = {open: false, done: 0}; return; }
   phase = 'paint'; say('Mani riconosciute!'); autoWall();
+}
+/* ---------- prova del clic: una mano sola unisce indice e pollice, poi si sceglie il muro ---------- */
+let click = {open: false, done: 0};
+function endClick() {
+  phase = 'paint'; if (backCam) { wallAuto = true; startWall(); }
+  for (const h of hands) h.prevPinch = true;   // il clic di prova non deve scegliere una parte o spruzzare
+}
+function clickFrame(now) {
+  const ew = eye.width, eh = eye.height, n = hands.filter(h => h.cursor && h.pinching).length;
+  if (!click.done) {   // vale solo se prima le dita erano aperte e clicca una mano sola
+    if (n === 0 && hands.some(h => h.cursor)) click.open = true;
+    else if (n === 1 && click.open) { click.done = now; buzz(); }
+    else if (n === 2) click.open = false;
+  } else if (now - click.done > 700) { endClick(); say('Bravo!'); return; }
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, ew, eh);
+  for (const d of lastDets) d.pts.forEach((q, i) => { const tip = i === 4 || i === 8;   // le tue dita: indice e pollice in evidenza
+    g.beginPath(); g.arc(q.x, q.y, eh * (tip ? .014 : .005), 0, 7); g.fillStyle = tip ? '#c6ff00' : '#fff'; g.fill(); });
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = font(eh * .085, FT); g.fillStyle = '#c6ff00';
+  g.fillText(tr(click.done ? 'Bravo!' : 'Ora usa una mano sola'), ew / 2, eh * .16, ew * .9);
+  g.font = font(eh * .038, FS, 500); g.fillStyle = '#fff';
+  g.fillText(tr('Unisci indice e pollice per cliccare'), ew / 2, eh * .25, ew * .9);
+  drawClickHand(ew / 2, eh * .6, eh * .3, click.done ? 1 : Math.max(0, Math.min(1, .5 - Math.cos(now / 380) * .9)));
+  g.fillStyle = '#fff'; g.globalAlpha = .85; g.font = font(eh * .034, FS, 500); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(tr(vr ? 'Tocca lo schermo per saltare' : 'Clicca per saltare'), ew / 2, eh * .93, ew * .9); g.globalAlpha = 1;
+}
+function drawClickHand(cx, cy, s, k) {   // mano disegnata: k = 0 dita aperte, k = 1 indice e pollice uniti
+  const P = (x, y) => [cx + x * s, cy + y * s], mixP = (a, b) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  const finger = (pts, w, c) => { g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(...P(...q)) : g.moveTo(...P(...q))); g.lineWidth = w * s; g.strokeStyle = c; g.stroke(); };
+  const touchP = [-.3, -.2], ixTip = mixP([-.14, -.62], touchP), thTip = mixP([-.56, -.02], touchP);
+  g.save(); g.lineCap = g.lineJoin = 'round';
+  for (const [w, c] of [[.05, '#0b0b0f'], [0, '#fff']]) {   // prima il contorno scuro, poi la mano
+    finger([[.3, .1], [.36, -.3], [.38, -.46]], .13 + w, c); finger([[.17, .05], [.2, -.4], [.21, -.6]], .14 + w, c); finger([[.04, .05], [.04, -.44], [.04, -.66]], .14 + w, c);
+    finger([[0, .2], [.2, .2], [.18, .4], [.04, .4], [0, .2]], .3 + w, c);
+    finger([[-.08, .05], mixP([-.11, -.32], [-.2, -.36]), ixTip], .14 + w, c); finger([[-.04, .36], mixP([-.34, .2], [-.32, .12]), thTip], .15 + w, c);
+  }
+  g.fillStyle = '#c6ff00'; for (const q of [ixTip, thTip]) { g.beginPath(); g.arc(...P(...q), s * .055, 0, 7); g.fill(); }
+  if (k > .95) { g.beginPath(); g.arc(...P(...touchP), s * .17, 0, 7); g.lineWidth = s * .025; g.strokeStyle = '#c6ff00'; g.stroke(); }
+  g.restore();
 }
 function drawCalib(now) {
   const ew = eye.width, eh = eye.height, need = G.two ? 2 : 1;
@@ -1767,6 +1808,7 @@ function eyePoint(e) {
 cv.addEventListener('pointerdown', e => {
   if (!running) return;
   if (phase === 'calib') { phase = 'paint'; say('Calibrazione saltata'); autoWall(); return; }
+  if (phase === 'click') { endClick(); return; }
   if (phase === 'wall') {   // nel visore il tasto sceglie la parte al centro, senza visore si tocca la parte
     if (vr) { toggleAt({x: eye.width / 2, y: eye.height / 2}); return; }
     const p = eyePoint(e), it = hit(wallItems(), p); if (it) it.act(); else toggleAt(p); return;
@@ -1808,6 +1850,7 @@ function loop(now) {
   visualTrack();
   trackHand(now);
   if (phase === 'calib') { drawVideo(g); drawWorld(g); drawCalib(now); present(); return; }
+  if (phase === 'click') { drawVideo(g); drawWorld(g); clickFrame(now); present(); return; }
   if (phase === 'wall') { wallFrame(now); present(); return; }
   const ew = eye.width, eh = eye.height, tItems = topItems(), sprayAt = [], tutI = tutItems();
 
