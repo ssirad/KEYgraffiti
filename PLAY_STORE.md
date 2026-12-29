@@ -249,34 +249,11 @@ tutti i paesi dopo aver verificato che funziona.
 
 ## 6. Privacy policy
 
-Va pubblicata a un indirizzo pubblico che non richieda login, per esempio una pagina di Google Sites,
-GitHub Pages o della versione web dell'app (`privacy.html`). Testo pronto:
+La pagina pronta, in italiano e inglese, è [`privacy/index.html`](privacy/index.html). Prima di pubblicarla sostituisci
+`[NOME SVILUPPATORE]` e `[EMAIL DI CONTATTO]`. Va in un repository GitHub **pubblico** separato (per esempio
+`keygraffiti-privacy`) con GitHub Pages attivo, così il codice dell'app resta privato.
 
-> **Privacy policy di KEYgraffiti**
-> Ultimo aggiornamento: **[DATA]**
->
-> KEYgraffiti è un'app per dipingere graffiti in realtà aumentata, sviluppata da **[IL TUO NOME O NOME DA SVILUPPATORE]**.
->
-> **Fotocamera.** L'app usa la fotocamera per vedere il muro e riconoscere le mani. Le immagini vengono analizzate
-> solo sul telefono, non vengono salvate (a meno che tu non scatti una foto o registri un video) e non vengono mai
-> inviate a nessuno.
->
-> **Profilo e disegni.** Il nome da writer, la crew, il colore, le impostazioni e il tuo ultimo disegno sono salvati
-> solo sul telefono. Puoi cancellarli in qualsiasi momento con "Esci dal profilo" o disinstallando l'app.
->
-> **Foto e video.** Le foto e i video che crei vengono condivisi solo quando lo scegli tu, con il menu Condividi del
-> telefono.
->
-> **Spotify (facoltativo).** Se colleghi il tuo account Spotify, l'app comunica direttamente con Spotify per mostrare
-> le tue playlist e comandare la musica. L'accesso resta salvato solo sul telefono e si cancella con "Scollega" o
-> "Esci dal profilo". Per come Spotify tratta i tuoi dati vale la privacy policy di Spotify.
->
-> **Dati raccolti.** Non raccogliamo dati personali, non usiamo pubblicità, statistiche o tracciamento e non vendiamo
-> né condividiamo dati con nessuno.
->
-> **Minori.** L'app non è pensata per bambini sotto i 13 anni.
->
-> **Contatti.** Per domande: **[LA TUA EMAIL DI CONTATTO]**
+La pagina non parla di Spotify perché oggi è spento. Se compili `SPOTIFY_CLIENT_ID`, aggiungilo **prima** di pubblicare.
 
 ---
 

@@ -67,7 +67,7 @@ If a song does not start, open the Spotify app on your phone for a moment and tr
 
 ## Painting on the real wall (stencil)
 
-Open your card → **Tools** → **Wall**. The camera view splits the wall into colored parts: plaster, bricks,
+Open your card → **Tools** → **Wall**. The camera view splits the wall into parts (the wall it suggests is light green): plaster, bricks,
 door, window, floor and so on. Pinch a part to pick it, pinch it again to remove it (with the headset, the
 viewer's button picks the part under the crosshair in the middle; without it, tap the part). At the start, after the hands are
 recognized, the app asks for a click with one hand (pinch index and thumb); then, with the back camera, this

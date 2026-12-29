@@ -174,7 +174,7 @@ const EN = {
   'selezione': 'selection', 'pizzico': 'pinch', 'lingua': 'language', 'modalità': 'mode', 'tecnica': 'technique',
   'Veloce': 'Fast', 'Normale': 'Normal', 'Piccolo': 'Small', 'Grande': 'Large', 'Molto grande': 'Extra large',
   'Dimensione del testo': 'Text size', 'Riquadro nel visore': 'Headset frame size', 'Distanza tra gli occhi': 'Distance between the eyes',
-  'riquadro': 'frame', 'occhi': 'eyes', 'Medio': 'Medium', 'Pieno': 'Full', 'Vicini': 'Close', 'Lontani': 'Far', 'testo': 'text', 'Cerchio colori': 'Color wheel', 'Colori base': 'Basic colors',
+  'riquadro': 'frame', 'occhi': 'eyes', 'Medio': 'Medium', 'Pieno': 'Full', 'Vicinissimi': 'Closest', 'Vicini': 'Close', 'Larghi': 'Wide', 'Lontani': 'Far', 'testo': 'text', 'Cerchio colori': 'Color wheel', 'Colori base': 'Basic colors',
   'scegli altri colori': 'pick more colors', 'torna alla griglia': 'back to the grid', 'Misura gomma': 'Eraser size', 'Piccola': 'Small', 'Enorme': 'Huge', 'Lenta': 'Slow', 'Bassa': 'Low', 'Alta': 'High',
   'Colori': 'Colors', 'Strumenti': 'Tools', 'Tecniche': 'Techniques', 'Recenti': 'Recent', 'Più usati': 'Most used', 'Impostazioni': 'Settings',
   'Musica': 'Music', 'Lingua e modalità': 'Language and mode', 'Velocità di selezione': 'Selection speed', 'Sensibilità del pizzico': 'Pinch sensitivity',
@@ -200,7 +200,7 @@ const EN = {
   'Spruzzo leggero e largo per sfumature e ombreggiature.': 'Light, wide spray for blends and shading.',
   'Ago: linea sottilissima per i dettagli.': 'Needle: very thin line for details.', 'Soft: bordi morbidi per sfumare.': 'Soft: soft edges for blending.',
   'Calligrafia: getto piatto, linee a scalpello.': 'Calligraphy: flat jet, chisel lines.', 'Ago': 'Needle',
-  'Ora usa una mano sola': 'Now use just one hand', 'Unisci indice e pollice per cliccare': 'Pinch index and thumb to click',
+  'Ora prova a spruzzare': 'Now try spraying', 'Ora usa una mano sola': 'Now use just one hand', 'Unisci indice e pollice per cliccare': 'Pinch index and thumb to click',
   'Passo': 'Step', 'Salta tutorial': 'Skip tutorial', 'Bravo!': 'Nice!', 'Tutorial completato!': 'Tutorial complete!',
   'Unisci pollice e indice e spruzza sul muro': 'Pinch thumb and index and spray on the wall',
   'Chiudi il pugno e passa sopra la vernice per cancellare': 'Close your fist and move over the paint to erase',
@@ -292,7 +292,7 @@ const CAPS = {Ago: {r: .55, soft: .2, ex: true, desc: 'Ago: linea sottilissima p
   Soft: {r: 2.8, soft: 1, ex: true, desc: 'Soft: bordi morbidi per sfumare.'}, Fat: {r: 4.2, soft: .55},
   Calligrafia: {r: 2.6, soft: .3, flat: true, ex: true, desc: 'Calligrafia: getto piatto, linee a scalpello.'}};
 // visore: grandezza di ogni riquadro (rispetto a mezzo schermo) e distanza tra i centri (1 = centro di ogni metà; le lenti di solito sono più vicine)
-const VR_SIZE = {Piccolo: .42, Medio: .52, Grande: .66, Pieno: 1}, VR_GAP = {Vicini: .76, Normale: .86, Lontani: 1};
+const VR_SIZE = {Piccolo: .58, Medio: .74, Grande: .86, Pieno: 1}, VR_GAP = {Vicinissimi: .7, Vicini: .76, Normale: .82, Larghi: .88, Lontani: .96};
 const PRESS = {Leggera: .45, Media: 1, Forte: 1.7};
 const DWELL = {Veloce: 480, Normale: 720, Lenta: 1080};
 const PINCH = {Bassa: [.24, .38], Media: [.3, .45], Alta: [.38, .52]};
@@ -566,9 +566,9 @@ function goHome() {
 }
 let vrX = 0, vrY = 0;   // nel visore: dove sta il riquadro dell'occhio sinistro (il destro è simmetrico)
 function resize() {
-  const dpr = Math.min(devicePixelRatio || 1, vr && (VR_SIZE[G.vrSize] || .52) < .7 ? 3 : 2);   // nel visore il riquadro è piccolo: tutta la nitidezza dello schermo
+  const dpr = Math.min(devicePixelRatio || 1, vr && (VR_SIZE[G.vrSize] || .74) < .8 ? 2.5 : 2);   // nel visore il riquadro è ingrandito dalle lenti: più nitidezza
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-  if (vr) { const half = cv.width / 2, gap = VR_GAP[G.vrGap] || .86, sz = Math.min(VR_SIZE[G.vrSize] || .52, gap);
+  if (vr) { const half = cv.width / 2, gap = VR_GAP[G.vrGap] || .82, sz = Math.min(VR_SIZE[G.vrSize] || .74, gap);
     eye.width = Math.floor(half * sz); eye.height = Math.floor(cv.height * Math.min(1, sz * 1.15));
     vrX = Math.round(half - gap * half / 2 - eye.width / 2); vrY = Math.round((cv.height - eye.height) / 2); }
   else { eye.width = cv.width; eye.height = cv.height; vrX = vrY = 0; }
@@ -671,6 +671,10 @@ function segmentWall() {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = x > 0 ? a[i - 1] : a[i], r = x < W - 1 ? a[i + 1] : a[i]; tmp[i] = (l + a[i] + r) / 3; }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, u = y > 0 ? tmp[i - W] : tmp[i], dn = y < H - 1 ? tmp[i + W] : tmp[i]; a[i] = (u + tmp[i] + dn) / 3; }
   }
+  // con la testa quasi ferma medio i fotogrammi: i bordi delle parti non ballano
+  const vy = viewYaw(), vp = viewPitch(), still = WS.ema && WS.ema[0].length === N && Math.abs(vy - WS.ey) + Math.abs(vp - WS.ep) < .6;
+  if (still) f.forEach((a, c) => { const e = WS.ema[c]; for (let i = 0; i < N; i++) a[i] = e[i] + (a[i] - e[i]) * .35; });
+  WS.ema = f; WS.ey = vy; WS.ep = vp;
   // le mani non sono muro: le salto, poi le riempio con la parte che hanno intorno
   const hand = new Uint8Array(N), boxes = [];
   for (const det of lastDets) if (det.box) {
@@ -691,6 +695,15 @@ function segmentWall() {
     par[b] = a; cnt[a] += cnt[b]; for (const c of s) c[a] += c[b];
   };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x < W - 1) join(i, i + 1); if (y < H - 1) join(i, i + W); }
+  // un muro con luce sfumata si spezza in fasce: riunisco le parti vicine se lungo il confine non c'è un vero stacco
+  const pairs = new Map(), edge = (i, j) => { if (hand[i] || hand[j]) return; let a = find(i), b = find(j); if (a === b || cnt[a] < N * .004 || cnt[b] < N * .004) return;
+    if (a > b) [a, b] = [b, a]; const k = a * N + b, q = pairs.get(k) || [0, 0, a, b]; q[0] += Math.abs(f[0][i] - f[0][j]) + Math.abs(f[1][i] - f[1][j]) + Math.abs(f[2][i] - f[2][j]); q[1]++; pairs.set(k, q); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x < W - 6) edge(i, i + 6); if (y < H - 6) edge(i, i + 6 * W); }
+  for (const [t, n, i, j] of [...pairs.values()].sort((p, q) => p[0] / p[1] - q[0] / q[1])) {
+    const a = find(i), b = find(j); if (a === b || n < 12 || t / n > 11) continue;
+    const df = c => Math.abs(s[c][a] / cnt[a] - s[c][b] / cnt[b]); if (df(0) > 40 || df(1) + df(2) > 16) continue;
+    par[b] = a; cnt[a] += cnt[b]; for (const c of s) c[a] += c[b];
+  }
   // tengo solo le parti abbastanza grandi (al massimo 10), dalla più grande
   const root = new Int32Array(N), sizes = new Map();
   for (let i = 0; i < N; i++) { if (hand[i]) { root[i] = -1; continue; } const r = find(i); root[i] = r; sizes.set(r, (sizes.get(r) || 0) + 1); }
@@ -713,11 +726,11 @@ function segmentWall() {
     if (best >= 0 && bn >= tot * .6) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (lab[y * W + x] < 0) lab[y * W + x] = best;
   }
   WS.lab = lab; WS.rc = {}; classifyParts(lab, W, H);
-  // livello colorato con le parti: bordo pieno, interno leggero
+  // il muro proposto in verde chiaro, le altre parti solo con un bordo bianco
   const ox = WS.ov.getContext('2d'), im = ox.createImageData(W, H), o = im.data;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = lab[i]; if (l < 0) continue;
-    const edge = (x > 0 && lab[i - 1] !== l) || (x < W - 1 && lab[i + 1] !== l) || (y > 0 && lab[i - W] !== l) || (y < H - 1 && lab[i + W] !== l), c = PART_RGB[l];
-    o[i * 4] = c[0]; o[i * 4 + 1] = c[1]; o[i * 4 + 2] = c[2]; o[i * 4 + 3] = edge ? 230 : 55; }
+    const line = (x < W - 1 && lab[i + 1] !== l) || (y < H - 1 && lab[i + W] !== l), wall = l === WS.kind.wall;
+    o[i * 4] = wall && !line ? 198 : 255; o[i * 4 + 1] = 255; o[i * 4 + 2] = wall && !line ? 0 : 255; o[i * 4 + 3] = line ? 150 : wall ? 50 : 0; }
   ox.putImageData(im, 0, 0);
 }
 function classifyParts(lab, W, H) {   // muro, pavimento o soffitto: lo dice l'inclinazione del telefono (sotto l'orizzonte c'è il pavimento)
@@ -754,7 +767,11 @@ function regionCanvas(l, grow = false) {   // una parte come maschera, con i buc
 function partAt(p) {   // la parte del muro sotto un punto dello schermo (-1 se nessuna)
   if (!WS.lab || !video.videoWidth) return -1;
   const f = camFit(), x = Math.floor(((G.mirror ? f.ew - p.x : p.x) - f.x) / f.w * WS.w), y = Math.floor((p.y - f.y) / f.h * WS.h);
-  return x >= 0 && y >= 0 && x < WS.w && y < WS.h ? WS.lab[y * WS.w + x] : -1;
+  if (x < 0 || y < 0 || x >= WS.w || y >= WS.h) return -1;
+  for (let k = 0; k <= 14; k++) for (let a = 0; a < (k ? 12 : 1); a++) {   // sotto la mano o su una macchia: vale la parte più vicina
+    const xx = Math.round(x + k * Math.cos(a * .5236)), yy = Math.round(y + k * Math.sin(a * .5236));
+    if (xx >= 0 && yy >= 0 && xx < WS.w && yy < WS.h && WS.lab[yy * WS.w + xx] >= 0) return WS.lab[yy * WS.w + xx]; }
+  return -1;
 }
 function stampZone(l, add) {   // porta la parte dalla fotocamera al mondo, nella posizione che ha adesso davanti a te
   const scr = mkCanvas(eye.width, eye.height), v = viewBox();
@@ -803,14 +820,14 @@ function startWall() {
   for (const h of hands) { h.drag = null; noDwell(h); }
 }
 function autoWall() { if (backCam && !tut && !zoneHas && !wallAuto) { wallAuto = true; startWall(); } }
-function endWall() { phase = 'paint'; zoneOn = zoneHas; say(zoneOn ? 'Stencil attivo' : 'Nessuna parte scelta: dipingi ovunque'); }
+function endWall() { phase = 'paint'; zoneOn = zoneHas; say(tut ? 'Ora prova a spruzzare' : zoneOn ? 'Stencil attivo' : 'Nessuna parte scelta: dipingi ovunque'); }
 function wallItems() {   // nel visore i tasti sono grandi, su due righe
   const ew = eye.width, eh = eye.height, cols = vr ? 2 : 4, bw = vr ? ew * .36 : Math.min(ew * .14, eh * .25), bh = bw * (vr ? .28 : .36), gap = bw * (vr ? .05 : .08), x0 = (ew - (bw * cols + gap * (cols - 1))) / 2, y = eh * (vr ? .08 : .03);
   return [['Trova muro', 'davanti a te', findWall], ['Trova pavimento', 'sotto di te', findFloor], ['Togli tutto', 'nessuna parte', clearZone], ['Fatto', 'torna a dipingere', endWall]]
     .map(([label, sub, act], j) => ({kind: 'btn', key: 'wall' + j, label, sub, on: j === 3, x: x0 + (j % cols) * (bw + gap), y: y + Math.floor(j / cols) * (bh + gap), w: bw, h: bh, act}));
 }
 function wallFrame(now) {   // schermata "Parti del muro": la fotocamera con le parti colorate, si scelgono col pizzico
-  if (now - WS.t > 140) { WS.t = now; segmentWall(); }
+  if (now - WS.t > 220) { WS.t = now; segmentWall(); }
   const ew = eye.width, eh = eye.height, items = wallItems();
   drawVideo(g); drawWorld(g);
   g.globalAlpha = .35; drawWorld(g, zone); g.globalAlpha = 1;   // parti già scelte, in verde
@@ -830,7 +847,7 @@ function wallFrame(now) {   // schermata "Parti del muro": la fotocamera con le 
       const l = WS.kind[kk], p = l != null && WS.at[l]; if (!p) continue;
       const t = tr(name), tw = g.measureText(t).width + eh * .04, x = Math.max(tw / 2, Math.min(ew - tw / 2, p.x)), y = Math.max(eh * (vr ? .4 : .2), Math.min(eh * .75, p.y));
       rr(g, x - tw / 2, y - eh * .025, tw, eh * .05, eh * .025); g.fillStyle = 'rgba(11,11,15,.8)'; g.fill();
-      const c = PART_RGB[l]; g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; g.fillText(t, x, y + eh * .002);
+      g.fillStyle = kk === 'wall' ? '#c6ff00' : '#fff'; g.fillText(t, x, y + eh * .002);
     }
   }
   const b = items[0], last = items[items.length - 1];
@@ -849,7 +866,7 @@ function wallFrame(now) {   // schermata "Parti del muro": la fotocamera con le 
   drawToast(now);
 }
 function applyZone() {   // dopo ogni fotogramma: fuori dallo stencil torna com'era prima del tratto
-  if (!mrect) return; const [x0, y0, x1, y1] = mrect; mrect = null; if (!zoneOn) return;
+  if (!mrect) return; const [x0, y0, x1, y1] = mrect; mrect = null; if (!zoneOn || tut) return;   // nel tutorial si spruzza ovunque: lo stencil parte alla fine
   const w = x1 - x0, h = y1 - y0, A = applyZone.a || (applyZone.a = mkCanvas(1, 1)), B = applyZone.b || (applyZone.b = mkCanvas(1, 1));
   for (const c of [A, B]) if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
   const a = A.getContext('2d'), b = B.getContext('2d');
@@ -1901,7 +1918,7 @@ function loop(now) {
   for (const cd of cards) cd.scroll = (cd.scroll || 0) + ((cd.scrollT || 0) - (cd.scroll || 0)) * .22;
 
   drawVideo(g); drawWorld(g);
-  if (zoneOn) { g.globalAlpha = .55; drawWorld(g, zoneLine); g.globalAlpha = 1; }   // bordo dello stencil
+  if (zoneOn && !tut) { g.globalAlpha = .55; drawWorld(g, zoneLine); g.globalAlpha = 1; }   // bordo dello stencil
   drawHandsFront(g);   // fotocamera posteriore: la mano copre i colori, come davanti a un muro vero
   drawTop(); drawTabs(); drawTut();
   for (const i of [0, 1]) if (cards[i].open) drawCard(i);
