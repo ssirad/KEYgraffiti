@@ -71,6 +71,9 @@ There is nothing to pick: after the hands are recognized, the app asks for a cli
 thumb) and you can paint. The paint follows the camera image to stay in place on the wall. Walls with some detail hold it best; use
 **Recenter** if it drifts.
 
+Two gestures without buttons: with the headset, a quick open-hand swipe left or right closes the open menus; clap
+your hands together once and a 3-second countdown starts, then the app takes a photo.
+
 With the back camera, your hand is drawn in front of the paint, as if the colors were really on the wall
 behind it. With the front camera (facing you) the paint stays on top, as before. Switch camera in **Settings → Other → Camera**
 (the app always starts with the back camera).

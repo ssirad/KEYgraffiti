@@ -21,7 +21,7 @@
  --ft:"Sedgwick Ave Display","Permanent Marker",cursive;--fb:"Permanent Marker",system-ui,sans-serif;--fs:system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--fs);overflow:hidden;touch-action:manipulation}
-#c{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ---------- schermate ---------- */
@@ -201,6 +201,7 @@ const EN = {
   'Ago: linea sottilissima per i dettagli.': 'Needle: very thin line for details.', 'Soft: bordi morbidi per sfumare.': 'Soft: soft edges for blending.',
   'Calligrafia: getto piatto, linee a scalpello.': 'Calligraphy: flat jet, chisel lines.', 'Ago': 'Needle',
   'Ora usa una mano sola': 'Now use just one hand', 'Unisci indice e pollice per cliccare': 'Pinch index and thumb to click',
+  'Menu chiuso': 'Menu closed',
   'Passo': 'Step', 'Salta tutorial': 'Skip tutorial', 'Bravo!': 'Nice!', 'Tutorial completato!': 'Tutorial complete!',
   'Unisci pollice e indice e spruzza sul muro': 'Pinch thumb and index and spray on the wall',
   'Chiudi il pugno e passa sopra la vernice per cancellare': 'Close your fist and move over the paint to erase',
@@ -285,7 +286,7 @@ const CAPS = {Ago: {r: .4, soft: .2, ex: true, desc: 'Ago: linea sottilissima pe
 const VR_SIZE = {Piccolo: .66, Medio: .88, Grande: .96, Pieno: 1}, VR_GAP = {Vicinissimi: .7, Vicini: .76, Normale: .82, Larghi: .88, Lontani: .96};
 const PRESS = {Leggera: .45, Media: 1, Forte: 1.7};
 const DWELL = {Veloce: 480, Normale: 720, Lenta: 1080};
-const PINCH = {Bassa: [.24, .38], Media: [.3, .45], Alta: [.38, .52]};
+const PINCH = {Bassa: [.24, .38], Media: [.34, .48], Alta: [.38, .52]};
 const TECH = [
   ['dist', 'Distanza', 'Lo spessore cambia con la distanza: mano vicina alla faccia = tratto largo e morbido, mano verso il muro = linea sottile.'],
   ['fade', 'Fade', 'Il colore sfuma tra Colore 1 e Colore 2 mentre muovi la mano.'],
@@ -364,6 +365,40 @@ function watchLag() {   // quanto è vecchia l'immagine, quando il telefono lo d
 }
 /* ---------- tracciamento visivo: confronta un fotogramma con il precedente per capire di quanto si è spostata la telecamera ---------- */
 const VT = {w: 80, h: 0, cv: null, cx: null, prev: null, pmask: null, t: -1, yaw: 0, pitch: 0};
+/* Di quanto si è spostata l'immagine tra due fotogrammi, cercando ±R punti attorno a (cx, cy). L'immagine è divisa in 12 zone:
+   ognuna dice la sua e vale la maggioranza, così un braccio che passa non sposta il disegno. n = zone d'accordo. */
+function matchShift(cur, prev, mask, pmask, W, H, cx, cy, R, half, f) {
+  if (Math.abs(cx) + R > W * .6 || Math.abs(cy) + R > H * .6) return null;
+  const N = 2 * R + 1, M = N * N, TL = 12, ts = new Float32Array(TL * M), tn = new Uint16Array(TL * M), tw = Math.ceil(W / 4), th = Math.ceil(H / 3), need = half ? 25 : 14;
+  for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++) {
+    const sx = cx + ox, sy = cy + oy, o = (oy + R) * N + ox + R, x0 = Math.max(0, sx), x1 = Math.min(W, W + sx);
+    for (let y = Math.max(0, sy); y < Math.min(H, H + sy); y++) { const row = Math.floor(y / th) * 4;
+      for (let x = half && ((x0 + y) & 1) ? x0 + 1 : x0; x < x1; x += 1 + half) {   // a scacchiera: metà dei punti, senza preferire righe o colonne
+        const i = y * W + x, j = i - sy * W - sx; if (mask[i] || pmask[j]) continue;
+        const q = (row + Math.floor(x / tw)) * M + o, d = cur[i] - prev[j]; ts[q] += d < 0 ? -d : d; tn[q]++; } }
+  }
+  const votes = [];
+  for (let t = 0; t < TL; t++) { let tb = Infinity, ti = -1, sum = 0, k = 0;
+    for (let o = 0; o < M; o++) { const q = t * M + o; if (tn[q] < need) continue; const e = ts[q] / tn[q]; sum += e; k++; if (e < tb) { tb = e; ti = o; } }
+    if (k > M * .6 && sum / k > 3 && tb < sum / k * .8) votes.push([t, ti % N, Math.floor(ti / N)]); }
+  let agree = [];
+  for (const v of votes) { const g2 = votes.filter(w => Math.abs(w[1] - v[1]) <= 1 && Math.abs(w[2] - v[2]) <= 1); if (g2.length > agree.length) agree = g2; }
+  if (agree.length < 3 || agree.length * 2 <= votes.length) return null;
+  const E = new Float32Array(M).fill(Infinity); let best = Infinity, bi = -1, sum = 0, cnt = 0;
+  for (let o = 0; o < M; o++) { let e = 0, k = 0; for (const [t] of agree) if (tn[t * M + o] >= need) { e += ts[t * M + o] / tn[t * M + o]; k++; }
+    if (k < agree.length * .7) continue; e /= k; E[o] = e; sum += e; cnt++; if (e < best) { best = e; bi = o; } }
+  const bx = bi % N - R, by = Math.floor(bi / N) - R;
+  if (bi < 0 || cnt < M * .6 || best > sum / cnt * .65 || Math.abs(bx) >= R || Math.abs(by) >= R) return null;
+  const sub = (a, b0, b) => { const den = a - 2 * b0 + b; return isFinite(den) && den > 0 ? Math.max(-.5, Math.min(.5, (a - b) / (2 * den))) : 0; };
+  // ogni zona dà il suo angolo: ai lati la prospettiva allarga i movimenti, e va tolto (ax, ay: come se fosse al centro)
+  let ax = 0, ay = 0, k = 0;
+  for (const [t, zx, zy] of agree) { if (zx < 1 || zy < 1 || zx > N - 2 || zy > N - 2) continue;
+    const e = o => tn[t * M + o] < need ? Infinity : ts[t * M + o] / tn[t * M + o], o = zy * N + zx, X = ((t % 4 + .5) * tw - W / 2) / f, Y = ((Math.floor(t / 4) + .5) * th - H / 2) / f;
+    ax += (cx + zx - R + sub(e(o - 1), e(o), e(o + 1))) / (1 + X * X); ay += (cy + zy - R + sub(e(o - N), e(o), e(o + N))) / (1 + Y * Y); k++; }
+  if (!k) return null;
+  return {x: cx + bx, y: cy + by, ax: ax / k, ay: ay / k, n: agree.length};
+}
+const gyroOn = () => sen.log.length > 20;   // i sensori di movimento stanno arrivando davvero
 function visualTrack() {
   if (!G.vtrack || !video.videoWidth || video.readyState < 2 || video.currentTime === VT.t) return;
   VT.t = video.currentTime;
@@ -377,45 +412,44 @@ function visualTrack() {
     for (let y = Math.max(0, Math.floor((y0 - my) * H)); y < Math.min(H, Math.ceil((y1 + my) * H)); y++)
       for (let x = Math.max(0, Math.floor((x0 - mx) * W)); x < Math.min(W, Math.ceil((x1 + mx) * W)); x++) mask[y * W + x] = 1;
   }
-  const camH = 2 * Math.atan(camTanH(vw, vh)) * 180 / Math.PI, ppd = W / camH;
-  const c = Math.cos(roll), sn = Math.sin(roll), mir = G.mirror ? -1 : 1;
+  for (const det of lastDets) if (det.arm) {   // anche l'avambraccio si muove da solo: non è muro
+    const [ax, ay, ux, uy, half] = det.arm;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const qx = (x + .5) / W * vw - ax, qy = (y + .5) / H * vh - ay; if (qx * ux + qy * uy > -half && Math.abs(qx * uy - qy * ux) < half) mask[y * W + x] = 1; }
+  }
+  const tH = camTanH(vw, vh), f = W / 2 / tH, ppd = f * Math.PI / 180;   // punti per grado al centro dell'immagine
+  const c = Math.cos(roll), sn = Math.sin(roll), mir = G.mirror ? -1 : 1, W2 = W >> 1, H2 = H >> 1, small = new Float32Array(W2 * H2), sm = new Uint8Array(W2 * H2);
+  for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) { const i = y * 2 * W + x * 2; small[y * W2 + x] = (cur[i] + cur[i + 1] + cur[i + W] + cur[i + W + 1]) / 4; sm[y * W2 + x] = mask[i] | mask[i + 1] | mask[i + W] | mask[i + W + 1]; }
+  let keep = false;   // confronto con la stessa immagine finché mi muovo poco: gli errori piccoli non si sommano
   if (VT.prev) {
-    // dove dovrebbe trovarsi l'immagine secondo il giroscopio: si cerca lì intorno
-    const lx = -(yaw - VT.yaw) * ppd, ly = (pitch - VT.pitch) * ppd;
-    const px = (lx * c - ly * sn) * mir, py = lx * sn + ly * c, R = 5, cxp = Math.round(px), cyp = Math.round(py);
-    const m = R + Math.max(Math.abs(cxp), Math.abs(cyp)), N = 2 * R + 1, E = new Float32Array(N * N).fill(Infinity);
-    if (m < Math.min(W, H) / 3) {
-      let best = Infinity, bi = -1, sum = 0, cnt = 0;
-      for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++) {
-        const sx = cxp + ox, sy = cyp + oy; let e = 0, nn = 0;
-        for (let y = m; y < H - m; y++) for (let x = m; x < W - m; x++) {
-          const i = y * W + x, j = (y - sy) * W + (x - sx);
-          if (mask[i] || VT.pmask[j]) continue; e += Math.abs(cur[i] - VT.prev[j]); nn++;
-        }
-        if (nn < 300) continue;
-        e /= nn; E[(oy + R) * N + ox + R] = e; sum += e; cnt++;
-        if (e < best) { best = e; bi = (oy + R) * N + ox + R; }
+    // due ipotesi: quella del giroscopio e quella trovata guardando tutta l'immagine; vince quella che combacia meglio
+    const dY = angDiff(viewYaw(), VT.vy), dP = viewPitch() - VT.vp, lx = -dY * ppd, ly = dP * ppd, px = (lx * c - ly * sn) * mir, py = lx * sn + ly * c;
+    let q = matchShift(cur, VT.prev, mask, VT.pmask, W, H, Math.round(px * 1.08), Math.round(py), 3, 1, f);
+    if (!q || q.n < 7) {
+      const w = matchShift(small, VT.small, sm, VT.sm, W2, H2, 0, 0, 7, 0, f / 2);
+      if (w && Math.hypot(w.x * 2 - px, w.y * 2 - py) > 1.5) { const q2 = matchShift(cur, VT.prev, mask, VT.pmask, W, H, Math.round(w.x * 2), Math.round(w.y * 2), 3, 1, f); if (q2 && (!q || q2.n > q.n)) q = q2; }
+    }
+    if (!q) keep = T - VT.ok < 350 && Math.hypot(px, py) < 14;   // immagine mossa: tengo il riferimento, la prossima buona rimette tutto a posto
+    if (q) {
+      VT.ok = T;
+      const gx = (-(yaw - VT.yaw) * c - (pitch - VT.pitch) * sn) * ppd * mir, gy = (-(yaw - VT.yaw) * sn + (pitch - VT.pitch) * c) * ppd, pp = gx * gx + gy * gy;
+      if (pp > 9 && q.n >= 6 && gyroOn()) {   // il telefono sta girando: confronto quanto dice il giroscopio con quanto si è mosso davvero l'immagine
+        const ratio = (q.ax * gx + q.ay * gy) / pp;
+        if (ratio > .8 && ratio < 1.25) { camScale = Math.max(.6, Math.min(1.6, camScale / (1 + (ratio - 1) * .02)));
+          if (T - camSaved > 3000) { camSaved = T; store.set('keygraffiti-camscale', camScale); } }
       }
-      const bx = bi % N - R, by = Math.floor(bi / N) - R;
-      // accetto solo se il muro ha abbastanza dettagli e la corrispondenza è chiara (e non sul bordo della ricerca)
-      if (bi >= 0 && cnt > N * N * .6 && sum / cnt > 3 && best < sum / cnt * .6 && Math.abs(bx) < R && Math.abs(by) < R) {
-        const sub = (a, b0, b) => { const den = a - 2 * b0 + b; return isFinite(den) && den > 0 ? (a - b) / (2 * den) : 0; };
-        const fx = sub(E[bi - 1], best, E[bi + 1]), fy = sub(E[bi - N], best, E[bi + N]);
-        const mvx = cxp + bx + fx, mvy = cyp + by + fy, pp = px * px + py * py;
-        if (pp > 4) {   // il telefono sta girando: confronto quanto dice il giroscopio con quanto si è mosso davvero l'immagine
-          const ratio = (mvx * px + mvy * py) / pp;
-          if (ratio > .6 && ratio < 1.6) { camScale = Math.max(.6, Math.min(1.6, camScale / (1 + (ratio - 1) * .04)));
-            if (T - camSaved > 3000) { camSaved = T; store.set('keygraffiti-camscale', camScale); } }
-        }
-        const dxs = mvx * mir, dys = mvy;   // spostamento dell'immagine sullo schermo
-        const lxm = dxs * c + dys * sn, lym = -dxs * sn + dys * c;
-        const ry = -lxm / ppd - (yaw - VT.yaw), rp = lym / ppd - (pitch - VT.pitch);   // quello che il giroscopio non ha visto
-        if (Math.abs(ry) < 8 && Math.abs(rp) < 8) { vOff.x += ry * .85; vOff.y = Math.max(-45 - pitch, Math.min(45 - pitch, vOff.y + rp * .85)); }
-      }
+      const dxs = q.ax * mir, dys = q.ay;   // spostamento dell'immagine sullo schermo
+      const lxm = dxs * c + dys * sn, lym = -dxs * sn + dys * c;
+      const ry = -lxm / ppd - dY, rp = lym / ppd - dP;   // quello che il giroscopio non ha visto
+      // se quasi tutta l'immagine è d'accordo comanda lei: il disegno segue il muro, qualunque cosa dica il giroscopio
+      const sure = q.n >= 6, lim = sure || !gyroOn() ? 25 : 1.6 + Math.hypot(dY, dP) * .5, g1 = sure ? 1 : .85;
+      if (Math.abs(ry) < lim && Math.abs(rp) < lim) { vOff.x += ry * g1; vOff.y = Math.max(-45 - pitch, Math.min(45 - pitch, vOff.y + rp * g1)); keep = sure && Math.hypot(q.x, q.y) < 5 && T - VT.at < 2500; }
+      else if (T - VT.at < 350) keep = true;
     }
   }
-  VT.prev = cur; VT.pmask = mask; VT.yaw = yaw; VT.pitch = pitch;
-  if (backCam && !G.mirror) relocate(cur, mask, W, H, ppd, c, sn);
+  VT.cur = cur; VT.cmask = mask;
+  if (!keep) { VT.prev = cur; VT.pmask = mask; VT.small = small; VT.sm = sm; VT.vy = viewYaw(); VT.vp = viewPitch(); VT.at = T; VT.yaw = yaw; VT.pitch = pitch; }
+  const ox = vOff.x, oy = vOff.y; if (backCam && !G.mirror) relocate(cur, mask, W, H, ppd, c, sn);
+  VT.vy += vOff.x - ox; VT.vp += vOff.y - oy;
 }
 /* ---------- ancore: quando dipingi salvo una piccola foto del muro con la direzione in cui guardavi.
    Quando ci torni sopra confronto la fotocamera con la foto e correggo la vista: la vernice resta attaccata al muro
@@ -423,12 +457,12 @@ function visualTrack() {
 const anchors = [];   // {img, mask, vy, vp, roll}
 let relocN = 0;
 function addAnchor() {
-  if (!backCam || G.mirror || !G.vtrack || !VT.prev) return;
+  if (!backCam || G.mirror || !G.vtrack || !VT.cur) return;
   const vy = viewYaw(), vp = viewPitch();
   if (anchors.some(a => Math.abs(angDiff(vy, a.vy)) < 7 && Math.abs(vp - a.vp) < 6)) return;
-  const img = VT.prev; let m = 0, v = 0; for (const x of img) m += x; m /= img.length; for (const x of img) v += (x - m) ** 2;
+  const img = VT.cur; let m = 0, v = 0; for (const x of img) m += x; m /= img.length; for (const x of img) v += (x - m) ** 2;
   if (Math.sqrt(v / img.length) < 6) return;   // muro troppo liscio: la foto non servirebbe
-  anchors.push({img, mask: VT.pmask, vy, vp, roll});
+  anchors.push({img, mask: VT.cmask, vy, vp, roll});
   if (anchors.length > 40) anchors.shift();
 }
 const angDiff = (a, b) => { const d = mod(a - b + 180, 360) - 180; return d; };
@@ -456,13 +490,14 @@ function relocate(cur, mask, W, H, ppd, c, sn) {
     if (e < best) { best = e; bi = (oy + R) * N + ox + R; }
   }
   const bx = bi % N - R, by = Math.floor(bi / N) - R;
-  if (bi < 0 || cnt < N * N * .4 || sum / cnt < 4 || best > sum / cnt * .55 || Math.abs(bx) >= R || Math.abs(by) >= R) return;   // non sono sicuro: non tocco niente
+  if (bi < 0 || cnt < N * N * .4 || sum / cnt < 4 || best > sum / cnt * .5 || Math.abs(bx) >= R || Math.abs(by) >= R) return;   // non sono sicuro: non tocco niente
   const sub = (a, b0, b) => { const den = a - 2 * b0 + b; return isFinite(den) && den > 0 ? (a - b) / (2 * den) : 0; };
   const mvx = px + bx + sub(E[bi - 1], best, E[bi + 1]), mvy = py + by + sub(E[bi - N], best, E[bi + N]);
   const lxm = mvx * c + mvy * sn, lym = -mvx * sn + mvy * c;
   const ry = -lxm / ppd - angDiff(vy, A.vy), rp = lym / ppd - (vp - A.vp);   // errore della vista rispetto a quando hai dipinto
   if (Math.abs(ry) > 9 || Math.abs(rp) > 9) return;
-  vOff.x += ry * .5; vOff.y = Math.max(-45 - pitch, Math.min(45 - pitch, vOff.y + rp * .5));
+  const st = Math.min(.5, .4 / (Math.hypot(ry, rp) || 1));   // si riallinea piano: mai a scatti
+  vOff.x += ry * st; vOff.y = Math.max(-45 - pitch, Math.min(45 - pitch, vOff.y + rp * st));
 }
 function updateFov() {   // quanti gradi di mondo entrano nello schermo, in base a fotocamera e ritaglio del video
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return;
@@ -565,7 +600,7 @@ document.addEventListener('visibilitychange', () => {
 });
 function goHome() {
   if (rec) rec.mr.stop();
-  running = false; sheet = null; touch = null;
+  running = false; shotAt = 0; sheet = null; touch = null;
   removeEventListener('devicemotion', onMotion); lastMotion = 0;   // nel menu il sensore non serve
   saveWall();
   try { document.exitFullscreen?.(); } catch (e) {}
@@ -575,9 +610,12 @@ function goHome() {
   fillHome(); show('home');
 }
 let vrX = 0, vrY = 0;   // nel visore: dove sta il riquadro dell'occhio sinistro (il destro è simmetrico)
+let cssW = 0, cssH = 0;
+function checkSize() { if (cv.clientWidth && (cv.clientWidth !== cssW || cv.clientHeight !== cssH)) resize(); }   // a ogni fotogramma: il telefono a volte ruota senza avvisare in tempo
 function resize() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
-  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  cssW = cv.clientWidth || innerWidth; cssH = cv.clientHeight || innerHeight;   // la misura vera sullo schermo: stesse proporzioni, niente immagine stirata
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
   if (vr) { const half = cv.width / 2, gap = VR_GAP[G.vrGap] || .82, sz = VR_SIZE[G.vrSize] || .88;   // largo quanto permette la distanza tra gli occhi, senza che i due riquadri si tocchino
     eye.width = Math.floor(half * Math.min(sz, gap - .02)); eye.height = Math.floor(cv.height * Math.min(1, sz * .97));
     vrX = Math.round(half - gap * half / 2 - eye.width / 2); vrY = Math.round((cv.height - eye.height) / 2); }
@@ -588,26 +626,28 @@ addEventListener('resize', resize);
 
 /* ---------- muro virtuale (cilindro di 360°) ---------- */
 const mod = (a, n) => ((a % n) + n) % n;
+/* Il disegno sta su una sfera attorno a te e si guarda in prospettiva, esattamente come fa la fotocamera:
+   così girando la testa ogni punto resta sopra lo stesso pezzo di muro, anche ai lati. */
+const RAD = Math.PI / 180, focal = () => eye.width / 2 / Math.tan(FOV / 2 * RAD), pxDeg = () => focal() * RAD;   // pixel per grado al centro
 function screenToWorld(px, py) {
-  const ppd = eye.width / FOV, x = px - eye.width / 2, y = py - eye.height / 2, c = Math.cos(roll), s = Math.sin(roll);
-  const lx = x * c + y * s, ly = -x * s + y * c;   // tolgo l'inclinazione del telefono
-  return {x: mod((viewYaw() + lx / ppd) * DEG, world.width), y: (75 - viewPitch() + ly / ppd) * DEG};
+  const f = focal(), x = px - eye.width / 2, y = py - eye.height / 2, c = Math.cos(roll), s = Math.sin(roll);
+  const X = (x * c + y * s) / f, Y = -(-x * s + y * c) / f, p = viewPitch() * RAD, cp = Math.cos(p), sp = Math.sin(p);
+  const Z = cp - Y * sp, U = sp + Y * cp;
+  return {x: mod((viewYaw() + Math.atan2(X, Z) / RAD) * DEG, world.width), y: (75 - Math.atan2(U, Math.hypot(X, Z)) / RAD) * DEG};
 }
-function viewBox() {   // il pezzo di mondo che si vede adesso: (sx, sy, sw, sh) nel mondo → rettangolo bw×bh ruotato al centro dello schermo
-  const W = world.width, dw = eye.width, dh = eye.height, ppd = dw / FOV;
-  const ca = Math.abs(Math.cos(roll)), sa = Math.abs(Math.sin(roll)), bw = dw * ca + dh * sa, bh = dw * sa + dh * ca;   // area da coprire col telefono inclinato
-  const sw = bw / ppd * DEG, sh = bh / ppd * DEG;
-  return {W, dw, dh, bw, bh, sw, sh, sx: mod(viewYaw() * DEG - sw / 2, W), sy: (75 - viewPitch()) * DEG - sh / 2};
-}
-function drawWorld(gc, src = world) {   // src: il muro dipinto, oppure un livello grande come il mondo (anche a risoluzione ridotta)
-  const {W, dw, dh, bw, bh, sw, sh, sx, sy} = viewBox(), k = src.width / W;
-  const y0 = Math.max(0, sy), y1 = Math.min(world.height, sy + sh); if (y1 <= y0) return;
-  const dy = (y0 - sy) / sh * bh, dhh = (y1 - y0) / sh * bh;
-  gc.save(); gc.translate(dw / 2, dh / 2); gc.rotate(roll); gc.translate(-bw / 2, -bh / 2);
-  if (sx + sw <= W) gc.drawImage(src, sx * k, y0 * k, sw * k, (y1 - y0) * k, 0, dy, bw, dhh);
-  else { const w1 = W - sx, d1 = bw * w1 / sw;
-    gc.drawImage(src, sx * k, y0 * k, w1 * k, (y1 - y0) * k, 0, dy, Math.ceil(d1) + 1, dhh);
-    gc.drawImage(src, 0, y0 * k, (sw - w1) * k, (y1 - y0) * k, Math.floor(d1), dy, bw - Math.floor(d1), dhh); }
+const CELL = 60, cellW = world.width / CELL, cellH = Math.ceil(world.height / CELL), painted = new Uint8Array(cellW * cellH);   // quadratini di 6 gradi: disegno solo quelli con vernice
+function markCells(x0, y0, x1, y1) { for (let y = Math.max(0, Math.floor(y0 / CELL)); y <= Math.min(cellH - 1, Math.floor(y1 / CELL)); y++) for (let x = Math.max(0, Math.floor(x0 / CELL)); x <= Math.min(cellW - 1, Math.floor(x1 / CELL)); x++) painted[y * cellW + x] = 1; }
+function drawWorld(gc) {
+  const f = focal(), W = eye.width, H = eye.height, p = viewPitch() * RAD, cp = Math.cos(p), sp = Math.sin(p), c = Math.cos(roll), s = Math.sin(roll), vy = viewYaw();
+  const proj = (gx, gy) => { const a = (gx * CELL / DEG - vy) * RAD, e = (75 - Math.min(gy * CELL, world.height) / DEG) * RAD, ce = Math.cos(e), Y0 = Math.sin(e), Z0 = ce * Math.cos(a), Z = Y0 * sp + Z0 * cp;
+    if (Z < .1) return null; const x = ce * Math.sin(a) / Z * f, y = -(Y0 * cp - Z0 * sp) / Z * f; return [W / 2 + x * c - y * s, H / 2 + x * s + y * c]; };
+  gc.save(); const base = gc.getTransform(), memo = new Map(), at = (x, y) => { const k = y * 1000 + x; if (!memo.has(k)) memo.set(k, proj(x, y)); return memo.get(k); };
+  for (let y = 0; y < cellH; y++) for (let x = 0; x < cellW; x++) { if (!painted[y * cellW + x]) continue;
+    const A = at(x, y), B = at(x + 1, y), C = at(x, y + 1), D = at(x + 1, y + 1); if (!A || !B || !C || !D) continue;
+    if (Math.max(A[0], B[0], C[0], D[0]) < 0 || Math.min(A[0], B[0], C[0], D[0]) > W || Math.max(A[1], B[1], C[1], D[1]) < 0 || Math.min(A[1], B[1], C[1], D[1]) > H) continue;
+    const h = Math.min(CELL, world.height - y * CELL), ux = (B[0] - A[0] + D[0] - C[0]) / 2 / CELL, uy = (B[1] - A[1] + D[1] - C[1]) / 2 / CELL, wx = (C[0] - A[0] + D[0] - B[0]) / 2 / h, wy = (C[1] - A[1] + D[1] - B[1]) / 2 / h;
+    const mx = (A[0] + B[0] + C[0] + D[0]) / 4, my = (A[1] + B[1] + C[1] + D[1]) / 4, o = .3, sx = Math.max(0, x * CELL - o), sy = Math.max(0, y * CELL - o), sw = Math.min(world.width, (x + 1) * CELL + o) - sx, sh = Math.min(world.height, y * CELL + h + o) - sy;
+    gc.setTransform(base); gc.transform(ux, uy, wx, wy, mx, my); gc.drawImage(world, sx, sy, sw, sh, sx - (x + .5) * CELL, sy - y * CELL - h / 2, sw, sh); }
   gc.restore();
 }
 function camFit() {   // come il video riempie lo schermo (ritagliato, senza bande nere)
@@ -625,29 +665,23 @@ function drawHandsFront(gc) {
   const ew = eye.width, eh = eye.height;
   // la sagoma si disegna piccola e poi si ingrandisce: il bordo viene morbido da solo (il filtro blur a ogni fotogramma ritardava lo spray)
   const size = (c, x, px) => { const q = Math.min(1, px / eh), w = Math.round(ew * q), h = Math.round(eh * q); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } x.setTransform(q, 0, 0, q, 0, 0); x.clearRect(0, 0, ew, eh); };
-  hcx.globalCompositeOperation = 'source-over'; mcx.globalCompositeOperation = 'source-over'; size(maskCv, mcx, 120); size(handCv, hcx, 480);
+  hcx.globalCompositeOperation = 'source-over'; mcx.globalCompositeOperation = 'source-over'; size(maskCv, mcx, 120); size(handCv, hcx, 360);
   mcx.fillStyle = mcx.strokeStyle = '#fff'; mcx.lineCap = mcx.lineJoin = 'round';
   for (const d of lastDets) {
-    const P = d.pts, r = d.ref, D = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y);
+    const P = d.pts, r = d.ref;
     const line = (ids, w) => { mcx.lineWidth = w; mcx.beginPath(); ids.forEach((k, j) => j ? mcx.lineTo(P[k].x, P[k].y) : mcx.moveTo(P[k].x, P[k].y)); mcx.stroke(); };
     // palmo
     mcx.beginPath(); [0, 1, 2, 5, 9, 13, 17].forEach((k, j) => j ? mcx.lineTo(P[k].x, P[k].y) : mcx.moveTo(P[k].x, P[k].y)); mcx.closePath(); mcx.fill();
     mcx.lineWidth = r * .3; mcx.stroke();
     // dita (il pollice e l'indice un po' più larghi in fondo)
     line([1, 2, 3, 4], r * .3); line([5, 6, 7, 8], r * .26); line([9, 10, 11, 12], r * .26); line([13, 14, 15, 16], r * .24); line([17, 18, 19, 20], r * .21);
-    // polso e avambraccio: dal polso verso il bordo dello schermo, nella direzione opposta alle dita
-    const ux = P[0].x - P[9].x, uy = P[0].y - P[9].y, ul = Math.hypot(ux, uy) || 1, dx = ux / ul, dy = uy / ul;
-    const half = Math.max(D(5, 17) * .55, r * .4), nx = -dy, ny = dx, L = Math.hypot(ew, eh);
-    mcx.beginPath();
-    mcx.moveTo(P[0].x + nx * half, P[0].y + ny * half); mcx.lineTo(P[0].x + dx * L + nx * half * 1.25, P[0].y + dy * L + ny * half * 1.25);
-    mcx.lineTo(P[0].x + dx * L - nx * half * 1.25, P[0].y + dy * L - ny * half * 1.25); mcx.lineTo(P[0].x - nx * half, P[0].y - ny * half);
-    mcx.closePath(); mcx.fill();
   }
   mcx.globalCompositeOperation = 'destination-out';   // mentre spruzzi la vernice si vede subito, anche tra le dita
-  for (const h of hands) if (h.cursor && h.pinching) { mcx.beginPath(); mcx.arc(h.cursor.x, h.cursor.y, Math.max(eh * .03, CAPS[h.S.cap].r * distMult(h) * ew / FOV * 1.3), 0, 7); mcx.fill(); }
+  for (const h of hands) if (h.cursor && h.pinching) { mcx.beginPath(); mcx.arc(h.cursor.x, h.cursor.y, Math.max(eh * .03, CAPS[h.S.cap].r * distMult(h) * pxDeg() * 1.3), 0, 7); mcx.fill(); }
   hcx.drawImage(maskCv, 0, 0, ew, eh);
   hcx.globalCompositeOperation = 'source-in'; drawCam(hcx, video); hcx.globalCompositeOperation = 'source-over';
-  gc.drawImage(handCv, 0, 0, ew, eh);
+  gc.globalAlpha = .3;   // sempre una velatura, mai piena: la vernice non deve sparire quando la mano ci passa davanti
+  gc.drawImage(handCv, 0, 0, ew, eh); gc.globalAlpha = 1;
 }
 function drawVideo(gc) {
   if (!video.videoWidth) { gc.fillStyle = '#000'; gc.fillRect(0, 0, eye.width, eye.height); return; }
@@ -661,6 +695,7 @@ const bg = base.getContext('2d'); let dirty = null, inStroke = false;
 function markDirty(x0, y0, x1, y1) {
   x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(world.width, Math.ceil(x1)); y1 = Math.min(world.height, Math.ceil(y1));
   if (x1 <= x0 || y1 <= y0) return;
+  markCells(x0, y0, x1, y1);
   dirty = dirty ? [Math.min(dirty[0], x0), Math.min(dirty[1], y0), Math.max(dirty[2], x1), Math.max(dirty[3], y1)] : [x0, y0, x1, y1];
 }
 function syncBase() {   // copia nella base quello che è cambiato fuori da un tratto (es. colature)
@@ -698,7 +733,7 @@ function saveWall() {
 }
 async function loadWall() {   // il tuo ultimo pezzo ricompare davanti a te
   try { const b = await idb('readonly', st => st.get('wall')); if (!b) return;
-    const im = await createImageBitmap(b); wg.drawImage(im, 0, 0); bg.drawImage(im, 0, 0); im.close?.(); } catch (e) {}
+    const im = await createImageBitmap(b); wg.drawImage(im, 0, 0); bg.drawImage(im, 0, 0); im.close?.(); painted.fill(1); } catch (e) {}
 }
 function clearWall() {
   wg.clearRect(0, 0, world.width, world.height); bg.clearRect(0, 0, world.width, world.height);
@@ -768,18 +803,23 @@ function spray(px, py, src, fist, first) {
   src.lastMode = mode;
   if (mode === 'e') { erase(S, p, src.lastW); src.lastW = p; return; }
   if (mode === 'g') { if (first) glint(p, cap.r * DEG); src.lastW = p; return; }
-  const prevW = src.lastW;
+  const prevW = src.lastW, tan0 = first ? null : src.tan;
   if (src.lastW) src.fadeD += Math.hypot(p.x - src.lastW.x, p.y - src.lastW.y);
   src.lastW = p;
   let R = cap.r * DEG * m * (S.dust ? 1.8 : 1);
+  if (S.drips && !S.dust) {   // ogni tanto cola una goccia: di più dove la mano rallenta e la vernice si accumula
+    const dt = src.dripT && T - src.dripT < 200 ? (T - src.dripT) / 1000 : 0, mv = prevW ? Math.hypot(p.x - prevW.x, p.y - prevW.y) : 0; src.dripT = T;
+    if (Math.random() < dt * k * (mv < R * .25 ? .35 : .13) && drips.length < 3) drips.push({x: p.x + (Math.random() - .5) * R * .8, y: p.y + R * .3, len: 0, max: R * .7 + 8 + Math.random() * 28, c: S.color[1], w: Math.max(1.6, R * .12)});
+  }
   const soft = Math.min(1, cap.soft + (m - 1) * .3), col = S.fade ? mix(S.color[1], S.color2[1], (Math.sin(src.fadeD / (12 * DEG)) + 1) / 2) : S.color[1];
   // punti intermedi tra la posizione di prima e quella di adesso: niente buchi tra un fotogramma e l'altro
   const pts = [p], ang = -.65; let nk = 1;
   if (prevW) { let dx = p.x - prevW.x; const W = world.width, dy = p.y - prevW.y;
     if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W;
-    const d = Math.hypot(dx, dy), step = Math.max(R * .35, 2);
+    const d = Math.hypot(dx, dy), step = Math.max(R * .35, 2); src.tan = d > .5 ? {x: dx, y: dy} : tan0;
     if (d > step && d < 40 * DEG) { const k = Math.min(60, Math.ceil(d / step)); pts.length = 0;
-      for (let j = 1; j <= k; j++) pts.push({x: mod(prevW.x + dx * j / k, W), y: prevW.y + dy * j / k});
+      const t0 = tan0 || {x: dx, y: dy}, tl = Math.hypot(t0.x, t0.y) || 1, tk = Math.min(1, d / tl), ax = t0.x * tk, ay = t0.y * tk;   // curva, non spezzata: parte nella direzione del pezzo di prima
+      for (let j = 1; j <= k; j++) { const t = j / k, a = t * (1 - t) * (1 - t), b = t * t * (3 - 2 * t), c = t * t * (t - 1); pts.push({x: mod(prevW.x + ax * a + dx * (b + c), W), y: prevW.y + ay * a + dy * (b + c)}); }
       nk = Math.max(1, d / (R * .8)) / k; } }
   for (const q of pts) {
     const offs = seams(q.x, R * 1.6);
@@ -793,6 +833,11 @@ function spray(px, py, src, fist, first) {
       wg.globalAlpha = Math.min(1, (S.dust ? .06 : (.4 + Math.random() * .4) * (1 - soft * .3)) * k);
       const s = .6 + Math.random() * 1.3;
       for (const o of offs) wg.fillRect(q.x + dx + o, q.y + dy, s, s);
+    }
+    if (!cap.flat) for (let i = Math.max(1, Math.round(n * .14)); i > 0; i--) {   // nebbiolina: goccioline fini che scappano fuori dal getto
+      const a = Math.random() * 6.283, d = R * (.95 + Math.random() * Math.random() * 1.1), s = .5 + Math.random() * .9;
+      wg.globalAlpha = Math.min(1, (S.dust ? .08 : .2 + Math.random() * .4) * k);
+      for (const o of offs) wg.fillRect(q.x + Math.cos(a) * d + o, q.y + Math.sin(a) * d, s, s);
     }
     if (!S.dust) {
       wg.globalAlpha = Math.min(1, .85 * k * (1 - soft * .5) * Math.min(1, nk * 1.6));
@@ -809,12 +854,14 @@ function spray(px, py, src, fist, first) {
       if (S.shadow) { wg.globalAlpha = .25 * Math.min(1, nk * 1.6); wg.fillStyle = '#000'; wg.beginPath(); wg.arc(x + R * 1.1, q.y + R * 1.1, R * 1.1, 0, 7); wg.fill(); }
     }
     wg.restore(); wg.globalAlpha = 1;
-    if (S.drips && !S.dust && Math.random() < .006 * k * Math.min(1, nk)) drips.push({x: q.x + (Math.random() - .5) * R * .5, y: q.y, len: 0, max: 12 + Math.random() * 40, c: col, w: Math.max(1.5, R * .1)});
   }
 }
 function growDrips() {
-  for (const d of drips) { const w = d.w * (1 - .6 * d.len / d.max);
-    wg.fillStyle = d.c; wg.globalAlpha = .55; wg.beginPath(); wg.arc(d.x, d.y + d.len, w / 2, 0, 7); wg.fill(); markDirty(d.x - w, d.y + d.len - w, d.x + w, d.y + d.len + w); d.len += .35; }
+  for (const d of drips) {
+    const w = d.w * (1 - .35 * d.len / d.max), from = d.len; d.len = Math.min(d.max, d.len + (.5 - .35 * d.len / d.max));   // scende e rallenta
+    wg.fillStyle = d.c; wg.globalAlpha = .9; wg.fillRect(d.x - w / 2, d.y + from, w, d.len - from + .6);
+    if (d.len >= d.max) { wg.beginPath(); wg.ellipse(d.x, d.y + d.len, w * .75, w * 1.05, 0, 0, 7); wg.fill(); }   // la goccia in fondo
+    markDirty(d.x - w - 2, d.y + from - 2, d.x + w + 2, d.y + d.len + w * 2 + 2); }
   wg.globalAlpha = 1; drips = drips.filter(d => d.len < d.max);
 }
 function photo() {
@@ -1206,13 +1253,14 @@ function drawGear(cx, cy, r, col) {
 /* ---------- barra rapida in alto ---------- */
 // nel visore: menu grandi e lontani dai bordi, perché le lenti tagliano e sfocano gli angoli
 const VR_X = .07, VR_BOTTOM = .92, menuBottom = () => eye.height * (vr ? VR_BOTTOM : .96);
+const UI = .65, CARD = .75;   // grandezza dei menu: barra in alto e linguette, schede aperte
 function topLayout() {
   if (vr) {   // solo l'essenziale: per ogni mano colore e gomma, al centro annulla e impostazioni
-    const ew = eye.width, eh = eye.height, u = Math.min(ew * .78 / 8.9, eh * .1), pw = u * 2.8, x0 = (ew - u * 8.9) / 2;
+    const ew = eye.width, eh = eye.height, u = Math.min(ew * .78 / 8.9, eh * .1) * UI, pw = u * 2.8, x0 = (ew - u * 8.9) / 2;
     return {u, y: eh * .08, h: u * 1.25, x0, w: u * 8.9, pills: [{x: x0, w: pw}, {x: x0 + u * 6.1, w: pw}]};
   }
   const ew = eye.width, eh = eye.height, units = 2.8 + 4 + .3 + 3 * 1.55 + .2;
-  const u = Math.min(eh * .07, ew * .66 / (units * 2 + .6)), pw = u * units, y = eh * .02;
+  const u = Math.min(eh * .07, ew * .66 / (units * 2 + .6)) * UI, pw = u * units, y = eh * .02;
   const x0 = (ew - (pw * 2 + u * .6)) / 2;
   return {u, y, h: u * 1.25, pills: [{x: x0, w: pw}, {x: x0 + pw + u * .6, w: pw}]};
 }
@@ -1254,7 +1302,7 @@ const TABS = () => G.expert ? ['Colori', 'Strumenti', 'Tecniche'] : ['Colori', '
 function cardBox(i) {   // scheda stretta e verticale: quello che non ci sta si raggiunge scorrendo
   const ew = eye.width, eh = eye.height, L = topLayout(), c = cards[i], tabs = TABS();
   const tab = tabs[Math.min(c.tab, tabs.length - 1)];
-  const w = vr ? Math.min(ew * .42, eh * .6) : Math.min(ew * .2, eh * .36), pad = w * .06, inner = w - pad * 2, cell = inner / 3, gap = cell * .12;
+  const w = (vr ? Math.min(ew * .42, eh * .6) : Math.min(ew * .2, eh * .36)) * CARD, pad = w * .06, inner = w - pad * 2, cell = inner / 3, gap = cell * .12;
   const bh = cell * (vr ? .9 : .72), th = cell * (vr ? .68 : .85), tb = cell * .6, desc = tab === 'Colori' || (vr && tut) ? 0 : bh * (vr ? 1.25 : 1.6);
   let content;
   if (tab === 'Colori') content = (G.expert ? (bh + gap) * 2 + gap : 0) + bh + gap * 2 + (c.wheel ? inner : Math.ceil(COLORS.length / 3) * cell);
@@ -1305,6 +1353,11 @@ function hit(list, p) { const it = hit0(list, p);
   if (!it || it.kind !== 'wheel') return it;
   const cell = wheelCell((p.x - it.x) / it.w * 2 - 1, (p.y - it.y) / it.h * 2 - 1); if (!cell) return undefined;
   const col = wheelColor(...cell); return {...it, key: `${it.key}:${cell}`, col, act: () => it.pick(col)};
+}
+function hitNear(list, p, pad) {   // tasti piccoli: vale anche il più vicino, se sei a un passo
+  const it = hit(list, p); if (it) return it; let best, bd = pad;
+  for (const q of list) if (q.act) { const d = Math.hypot(Math.max(q.x - p.x, 0, p.x - q.x - q.w), Math.max(q.y - p.y, 0, p.y - q.y - q.h)); if (d < bd) { bd = d; best = q; } }
+  return best;
 }
 function hit0(list, p) { return list.find(it => (it.act || it.kind === 'drag') && p.x >= it.x && p.x <= it.x + it.w && p.y >= it.y && p.y <= it.y + it.h && (!it.clip || (p.y >= it.clip[0] && p.y <= it.clip[1]))); }
 function rr(gc, x, y, w, h, r) { gc.beginPath(); gc.roundRect ? gc.roundRect(x, y, w, h, r) : gc.rect(x, y, w, h); }
@@ -1415,12 +1468,12 @@ function wrap(t, x, y, w, lh) {
   g.fillText(line, x, yy);
 }
 function sideTab(side) {   // linguetta "Menu": nel visore più grande e staccata dal bordo
-  const ew = eye.width, eh = eye.height, w = eh * (vr ? .1 : .055), h = eh * (vr ? .32 : .26), m = vr ? ew * VR_X : 0;
+  const ew = eye.width, eh = eye.height, w = eh * (vr ? .1 : .055) * UI, h = eh * (vr ? .32 : .26) * UI, m = vr ? ew * VR_X : 0;
   return {x: side === 'L' ? m : ew - w - m, y: eh / 2 - h / 2, w, h};
 }
 function onSide(side, p) {   // la mano è sulla linguetta (nel visore) o sul bordo dello schermo
   const ew = eye.width; if (!vr) return side === 'L' ? p.x < ew * .08 : p.x > ew * .92;
-  const t = sideTab(side), k = t.w * .3; return p.y > t.y - k && p.y < t.y + t.h + k && (side === 'L' ? p.x < t.x + t.w + k : p.x > t.x - k);
+  const t = sideTab(side), k = t.w * .8; return p.y > t.y - k && p.y < t.y + t.h + k && (side === 'L' ? p.x < t.x + t.w + k : p.x > t.x - k);
 }
 function drawTabs() {
   const eh = eye.height, {w: tw, h: th} = sideTab('L');
@@ -1464,6 +1517,48 @@ function detectHands(now) {   // se la scheda grafica dà errore più volte, pas
     return null;
   }
 }
+/* ---------- manata: col visore, la mano aperta che passa veloce di lato chiude i menu ---------- */
+let swipes = [], swipeT = 0;
+function trackSwipe(dets, now) {
+  if (!vr || phase !== 'paint') { swipes = []; return; }
+  const ew = eye.width, deg = pxDeg(); swipes = swipes.filter(w => now - w[w.length - 1].t < 200);
+  const free = new Set(swipes);
+  for (const d of dets) {   // seguo ogni mano per conto suo: in un gesto veloce destra e sinistra si confondono facilmente
+    let w = null, bd = ew * .6; for (const q of free) { const l = q[q.length - 1], e = Math.hypot(l.x - d.kn.x, l.y - d.kn.y); if (e < bd) { bd = e; w = q; } }
+    if (w) free.delete(w); else swipes.push(w = []);
+    w.push({t: now, x: d.kn.x, y: d.kn.y, wx: d.kn.x + (yaw - HOME_YAW) * deg, open: d.ratio > .5 && d.curled < 3});   // wx: tolgo il movimento della testa
+    while (now - w[0].t > 330) w.shift();
+    if (now - swipeT < 700 || w.length < 3 || w.filter(q => q.open).length < w.length * .7) continue;
+    const a = w[0], b = w[w.length - 1], dx = b.x - a.x, dw = b.wx - a.wx;
+    if (Math.abs(dx) > ew * .3 && Math.abs(dw) > ew * .25 && dx * dw > 0 && Math.abs(b.y - a.y) < Math.abs(dx) * .6 && (sheet || cards.some(k => k.open))) {
+      sheet = null; cards.forEach(k => { k.open = false; }); swipeT = now; w.length = 0; w.push({t: now, x: b.x, y: b.y, wx: b.wx, open: true});
+      hands.forEach(h => { h.drag = null; noDwell(h); }); buzz(); say('Menu chiuso'); }
+  }
+}
+/* ---------- batti il cinque da solo: conto alla rovescia di 3 secondi e foto ---------- */
+let clap = {apart: 0, near: 0, d: 9, t: 0}, shotAt = 0, shotDone = -1e4;
+function trackClap(dets, now) {
+  if (phase !== 'paint' || shotAt || now - shotDone < 1500) { clap.apart = clap.near = 0; return; }
+  let hit = false;
+  if (dets.length === 2) {
+    const [a, b] = dets, open = a.curled < 3 && b.curled < 3 && a.ratio > .35 && b.ratio > .35, d = Math.hypot(a.kn.x - b.kn.x, a.kn.y - b.kn.y) / ((a.ref + b.ref) / 2);
+    if (!open) { clap.apart = clap.near = 0; return; }
+    if (d > 2) clap.apart = now;
+    if (d < 1.15) { clap.near ||= now; hit = now - clap.near > 60; } else clap.near = 0;
+    clap.d = d; clap.t = now; clap.x = (a.kn.x + b.kn.x) / 2; clap.y = (a.kn.y + b.kn.y) / 2;
+  } else if (dets.length === 1 && now - clap.t < 300 && clap.d < 3 && dets[0].curled < 3 && Math.hypot(dets[0].kn.x - clap.x, dets[0].kn.y - clap.y) < dets[0].ref * .9) { clap.near ||= now; hit = now - clap.near > 100; }   // palmi uniti: spesso se ne riconosce una sola
+  else if (now - clap.t > 300) clap.near = 0;
+  if (hit && now - clap.apart < 1200) { shotAt = now + 3000; clap.apart = clap.near = 0; buzz(); }   // le mani devono essere arrivate da lontano, non solo vicine
+}
+function drawShot(now) {
+  const ew = eye.width, eh = eye.height;
+  if (shotAt && now >= shotAt) { shotAt = 0; shotDone = now; photo(); buzz(); }
+  if (shotAt) { const left = shotAt - now, k = (left % 1000) / 1000, r = eh * .13;
+    g.fillStyle = 'rgba(11,11,15,.6)'; g.beginPath(); g.arc(ew / 2, eh / 2, r, 0, 7); g.fill();
+    g.strokeStyle = '#c6ff00'; g.lineWidth = eh * .014; g.beginPath(); g.arc(ew / 2, eh / 2, r, -1.571, -1.571 + k * 6.283); g.stroke();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(eh * .14, FB); g.fillText(Math.ceil(left / 1000), ew / 2, eh / 2 + eh * .008); }
+  else if (now - shotDone < 250) { g.globalAlpha = .8 * (1 - (now - shotDone) / 250); g.fillStyle = '#fff'; g.fillRect(0, 0, ew, eh); g.globalAlpha = 1; }
+}
 function trackHand(now) {
   if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
@@ -1478,11 +1573,12 @@ function trackHand(now) {
     const kn = [5, 9, 13, 17].reduce((o, i) => ({x: o.x + pts[i].x / 4, y: o.y + pts[i].y / 4}), {x: 0, y: 0});
     const box = [Math.min(...lm.map(q => q.x)), Math.min(...lm.map(q => q.y)), Math.max(...lm.map(q => q.x)), Math.max(...lm.map(q => q.y))];
     const hd = res.handednesses?.[n]?.[0], pk = Math.hypot(th.x - pts[20].x, th.y - pts[20].y) / ref;
-    return {pts, curled, ref, pk, kn, box, raw: curled >= 3 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
+    const wx = lm[0].x * vw, wy = lm[0].y * vh, ax = wx - lm[9].x * vw, ay = wy - lm[9].y * vh, al = Math.hypot(ax, ay) || 1, arm = [wx, wy, ax / al, ay / al, Math.max(al * .8, vw * .05)];
+    return {pts, curled, ref, pk, kn, box, arm, tips: {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2}, raw: curled >= 4 ? kn : {x: (th.x + ix.x) / 2, y: (th.y + ix.y) / 2},
       ratio: Math.hypot(th.x - ix.x, th.y - ix.y) / ref, label: hd?.categoryName || null, score: hd?.score || 0};
   });
   if (!G.two) dets.splice(1);
-  lastDets = dets;
+  lastDets = dets; trackSwipe(dets, now); trackClap(dets, now);
   if (phase === 'calib') { calibrate(dets, now); return; }
   const pred = hands.map(h => h.cursor ? {x: h.cursor.x + h.vel.x, y: h.cursor.y + h.vel.y} : null);
   const dist = (i, d) => pred[i] ? Math.hypot(pred[i].x - d.raw.x, pred[i].y - d.raw.y) : eh;
@@ -1490,12 +1586,15 @@ function trackHand(now) {
   let pairs = [];
   if (dets.length === 2) {
     const a = byLabel(dets[0]), b = byLabel(dets[1]);
-    if (a >= 0 && b >= 0 && a !== b) pairs = [[a, dets[0]], [b, dets[1]]];
+    const near = hands.every(h => h.cursor) && Math.min(dist(0, dets[0]) + dist(1, dets[1]), dist(0, dets[1]) + dist(1, dets[0])) < eh * .3;   // già seguite: conta dove sono, il nome destra/sinistra a volte si scambia
+    if (!near && a >= 0 && b >= 0 && a !== b) pairs = [[a, dets[0]], [b, dets[1]]];
     else pairs = dist(0, dets[0]) + dist(1, dets[1]) <= dist(0, dets[1]) + dist(1, dets[0]) ? [[0, dets[0]], [1, dets[1]]] : [[0, dets[1]], [1, dets[0]]];
   } else if (dets.length === 1 && !G.two) pairs = [[0, dets[0]]];
   else if (dets.length === 1) {
     const d = dets[0], a = byLabel(d), act = hands.map(h => !!h.cursor);
-    if (a >= 0 && d.score > .8) pairs = [[a, d]];
+    const c0 = dist(0, d), c1 = dist(1, d), nr = c0 <= c1 ? 0 : 1;
+    if (act[nr] && Math.min(c0, c1) < eh * .2) pairs = [[nr, d]];   // è la mano che stavo già seguendo
+    else if (a >= 0 && d.score > .8) pairs = [[a, d]];
     else if (act[0] !== act[1]) pairs = [[act[0] ? 0 : 1, d]];
     else pairs = [[dist(0, d) <= dist(1, d) ? 0 : 1, d]];
   }
@@ -1503,18 +1602,26 @@ function trackHand(now) {
   for (const [i, det] of pairs) {
     const h = hands[i]; used.add(i);
     const [pIn, pOut] = PINCH[G.pinch];
-    h.fist = G.fist && (h.fist ? det.curled >= 3 : det.curled >= 4);
-    h.pinching = !h.fist && (h.pinching ? det.ratio < pOut : det.ratio < pIn);
+    // un fotogramma sbagliato non deve cancellare né interrompere il tratto: ogni cambio di gesto va confermato
+    const fistNow = G.fist && det.curled >= (h.fist ? 3 : 4); if (fistNow === h.fist) h.fistT = h.fistN = 0; else { h.fistT ||= now; h.fistN = (h.fistN || 0) + 1; }
+    if (h.fistT && h.fistN >= (h.pinching ? 4 : 2) && now - h.fistT > (h.pinching ? 120 : 30)) { h.fist = fistNow; h.fistT = h.fistN = 0; }
+    const open = det.ratio >= pOut; if (!open) h.openT = h.openN = 0; else { h.openT ||= now; h.openN = (h.openN || 0) + 1; }
+    if (h.fist) h.pinching = false; else if (h.pinching) { if (open && h.openN >= 3 && now - h.openT > 60) h.pinching = false; } else h.pinching = !fistNow && det.ratio < pIn;
+    h.hold = h.pinching && (fistNow || open);   // gesto incerto: aspetto senza spruzzare, il tratto poi riprende da qui
+    det.raw = h.fist ? det.kn : det.tips;
     const pkOn = !h.fist && !h.pinching && det.ratio > .6 && (h.scrollG ? det.pk < .45 : det.pk < .3);
     h.scrN = pkOn ? (h.scrN || 0) + 1 : 0; h.scrollG = h.scrN >= 3; h.kn = det.kn;
     h.ref = h.ref ? h.ref + (det.ref - h.ref) * .3 : det.ref; if (!h.base) h.base = h.ref;
-    if (!h.cursor || Math.hypot(h.cursor.x - det.raw.x, h.cursor.y - det.raw.y) > eh * .3) { h.cursor = det.raw; h.vel = {x: 0, y: 0}; h.lastW = null; }
-    else { const k = Math.min(.8, .25 + Math.hypot(det.raw.x - h.cursor.x, det.raw.y - h.cursor.y) / (eh * .08));
+    if (!h.cursor || Math.hypot(h.cursor.x - det.raw.x, h.cursor.y - det.raw.y) > eh * .3) { h.cursor = det.raw; h.rv = null; h.vel = {x: 0, y: 0}; h.lastW = null; }
+    else {   // filtro che si adatta alla velocità: mano lenta = linea liscia senza tremolio, mano veloce = nessun ritardo
+      const dt = Math.max(.008, Math.min(.12, (now - h.lastSeen) / 1000)), q = h.rawP || det.raw, v = h.rv || {x: 0, y: 0};
+      h.rv = {x: v.x + ((det.raw.x - q.x) / eh / dt - v.x) * .4, y: v.y + ((det.raw.y - q.y) / eh / dt - v.y) * .4};   // velocità media: il tremolio va avanti e indietro e si annulla
+      const k = 1 / (1 + 1 / (6.283 * (2 + 26 * Math.max(0, Math.hypot(h.rv.x, h.rv.y) - .08)) * dt));
       const nx = h.cursor.x + (det.raw.x - h.cursor.x) * k, ny = h.cursor.y + (det.raw.y - h.cursor.y) * k;
       h.vel = {x: (nx - h.cursor.x) * .7, y: (ny - h.cursor.y) * .7}; h.cursor = {x: nx, y: ny}; }
-    h.lastSeen = now;
+    h.rawP = det.raw; h.lastSeen = now; if (h.fist) h.hold = false;
   }
-  hands.forEach((h, i) => { if (!used.has(i) && now - h.lastSeen > 180) { h.cursor = null; h.pinching = false; h.fist = false; h.scrollG = false; } });
+  hands.forEach((h, i) => { if (!used.has(i)) h.hold = true; if (!used.has(i) && now - h.lastSeen > 350) { h.cursor = null; h.pinching = false; h.fist = false; h.scrollG = false; h.fistT = h.fistN = h.openT = h.openN = 0; } });
 }
 function calibrate(dets, now) {
   let need = G.two ? 2 : 1;
@@ -1614,7 +1721,7 @@ cv.addEventListener('pointerdown', e => {
   if (vr) { recenter(); return; }
   const p = eyePoint(e), ew = eye.width;
   if (inSheet(p)) { const it = hit(sheetItems(), p); if (it) it.act(); return; }
-  const q = hit(topItems(), p); if (q) { q.act(); return; }
+  const q = hitNear(topItems(), p, topLayout().u * .45); if (q) { q.act(); return; }
   if (inTop(p)) return;
   const i = cardAt(p);
   const tI = i === undefined && hit(tutItems(), p); if (tI) { tI.act(); return; }
@@ -1649,6 +1756,7 @@ function loop(now) {   // un errore in un fotogramma non deve bloccare l'app
 }
 function frame(now) {
   T = now;
+  checkSize();
   latchPose(now);
   updateFov();
   visualTrack();
@@ -1680,9 +1788,12 @@ function frame(now) {
       else if (it) dwellOn(h, it.key, it.kind === 'tab' ? dwMs() * .7 : dwMs(), it.act); else noDwell(h);
       h.lastW = null; return;
     }
-    if (inTop(c)) { const it = hit(tItems, c); if (it && !h.fist) dwellOn(h, it.key, dwMs() * .85, it.act); else noDwell(h); h.lastW = null; return; }
+    const near = !h.pinching && !h.fist && hitNear(tItems, c, topLayout().u * .45);
+    if (inTop(c) || near) { const it = near || hit(tItems, c); if (it && !h.fist) dwellOn(h, it.key, dwMs() * .85, it.act); else noDwell(h); h.lastW = null; return; }
     const ti = hit(tutI, c); if (ti && !h.fist) { dwellOn(h, ti.key, dwMs(), ti.act); return; }
+    if (h.hold && (h.pinching || h.fist)) { noDwell(h); return; }
     if (h.fist) { noDwell(h); sprayAt.push([c, h, true, false]); return; }
+    if (now - swipeT < 900 && !h.pinching && !h.fist) { noDwell(h); return; }   // la manata non deve riaprire subito il menu dall'altra parte
     if (!h.pinching && onSide('L', c) && !cards[k].open) { dwellOn(h, 'openL', 350, () => openCard(k, 'L')); return; }
     if (!h.pinching && onSide('R', c) && !cards[k].open) { dwellOn(h, 'openR', 350, () => openCard(k, 'R')); return; }
     noDwell(h);
@@ -1710,9 +1821,9 @@ function frame(now) {
 
   hands.forEach(h => {
     if (!h.cursor) { h.disp = null; return; }
-    h.disp = h.disp ? {x: h.disp.x + (h.cursor.x - h.disp.x) * .55, y: h.disp.y + (h.cursor.y - h.disp.y) * .55} : {...h.cursor};
+    h.disp = h.disp && !h.pinching && !h.fist ? {x: h.disp.x + (h.cursor.x - h.disp.x) * .55, y: h.disp.y + (h.cursor.y - h.disp.y) * .55} : {...h.cursor};
     const c = h.disp;
-    const S = h.S, er = S.eraser || h.fist, r = er ? eraserDeg(S) * ew / FOV : Math.max(eh * .018, CAPS[S.cap].r * distMult(h) * ew / FOV * .5);
+    const S = h.S, er = S.eraser || h.fist, r = er ? eraserDeg(S) * pxDeg() : Math.max(eh * .018, CAPS[S.cap].r * distMult(h) * pxDeg() * .5);
     if (er) g.setLineDash([eh * .012, eh * .01]);
     if (h.fist) { g.beginPath(); g.arc(c.x, c.y, r, 0, 7); g.fillStyle = 'rgba(255,179,199,.25)'; g.fill(); }
     g.beginPath(); g.arc(c.x, c.y, r, 0, 7); g.lineWidth = eh * .006; g.strokeStyle = h.ring; g.stroke(); g.setLineDash([]);
@@ -1726,6 +1837,7 @@ function frame(now) {
     g.fillStyle = 'rgba(255,255,255,.85)'; g.font = font(eh * .034, FS, 600);
     g.fillText(nHands ? `${tr('Mani riconosciute')}: ${nHands} ${tr('di')} ${G.two ? 2 : 1}` : tr('Mostra le mani alla fotocamera'), ew / 2, eh * (vr ? .88 : .94), ew * .84);
   }
+  drawShot(now);
   present();
 }
 function drawToast(now) {
